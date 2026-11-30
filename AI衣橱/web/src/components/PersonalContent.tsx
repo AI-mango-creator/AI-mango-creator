@@ -1,5 +1,6 @@
 import {useEffect,useState} from 'react';
 import AppIcon from './AppIcon';
+import {GlassButton,GlassSurface} from './GlassSurface';
 import PersonalPhoto from './PersonalPhoto';
 import ExperiencePhoto from './ExperiencePhoto';
 import CommunityImage from './CommunityImage';
@@ -9,7 +10,7 @@ import {occasionLabels} from '../lib/outfitsApi';
 import {deleteOotd,getOotd,getSavedOutfit} from '../lib/personalApi';
 import type {ContentRecord,Ootd,OutfitRecord} from '../lib/personalApi';
 import {displayTime,historyLabel} from '../lib/personalView';
-export function PersonalHeader({title,onBack}:{title:string;onBack:()=>void}){return <header className="personal-header"><button aria-label="返回" onClick={onBack}><AppIcon name="back"/></button><h1>{title}</h1><span/></header>;}
+export function PersonalHeader({title,onBack}:{title:string;onBack:()=>void}){return <header className="personal-header"><GlassButton aria-label="返回" onClick={onBack}><AppIcon name="back"/></GlassButton><GlassSurface as="h1">{title}</GlassSurface><span/></header>;}
 export function PersonalEmpty({title='暂无内容',text='美好的日常，从今天开始。'}:{title?:string;text?:string}){return <section className="personal-empty"><span className="personal-empty-mark"><AppIcon name="wardrobe"/></span><h2>{title}</h2><p>{text}</p></section>;}
 export function RecordCard({item,onOpen}:{item:ContentRecord|Ootd;onOpen:()=>void}){const type='type' in item?item.type:'ootd';return <article className="personal-card"><button className="personal-card-open" onClick={onOpen}><div className="personal-card-heading"><strong>{type==='tryon'?historyLabel((item as ContentRecord&{status:string}).status):type==='outfit'?'衣柜搭配':type==='post'?'社区发布':(item as Ootd).worn_on}</strong><AppIcon name="arrow"/></div><p className="personal-card-time">{displayTime(item.created_at)}</p><div className={'personal-card-cover '+(type==='outfit'?'outfit-collage':'')}>
  {type==='tryon'&&((item as ContentRecord&{has_result:boolean}).has_result?<ExperiencePhoto kind="result" id={item.id} alt="我的AI试穿效果"/>:<span className="personal-photo-placeholder"><AppIcon name="wardrobe"/><small>{historyLabel((item as ContentRecord&{status:string}).status)}</small></span>)}

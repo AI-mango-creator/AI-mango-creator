@@ -18,7 +18,7 @@
 | 阶段 4 项目测试 | ✅ | T10/T11评测交付；失败与缺项保留，人工可穿率未测 |
 | 阶段 5 BUG 改进 | 🟡 | T12文档完成；T5上传已验，完整演示待T9换一套 |
 
-**当前任务：T17主页入口修复✅。根README旧地址匿名502/no tunnel，现已更新为当前已验HTTPS地址；发布后按提交回读根README一致，匿名原文可读，新入口首页/health200。409 pytest+76 Vitest、lint通过；其他主页/源码内容不变，临时通道仍可能轮换。见reports/t17-profile-entry-fix.md。**
+**当前任务：T27追加3次试穿已完成。用户已明确授权新增≤3次/≤3元；旧批次spent3保留，新固定批次初始spent0，实时接口与375px页面确认剩余3次。428pytest+84Vitest/lint/build396ms通过；本次真实生成0。见reports/t27-tryon-budget.md。T25仍待设计批准。**
 
 **此前T5上传链路✅：D1真实落库门闸后，D2九张真实浏览器上传全部成功，完整单张建档5411–8880ms（n=9）。** 正式九张SQLite15→24，同draft全部重传仍24、模型调用9→9；corrections审计均落库，本批0条。T12仍🟡待T9/完整演示，T11✅；识别稳定性2/3见repeatability报告。134个旧证据/prompt/cases哈希不变。
 D2全量244 pytest + 15 Vitest、lint及构建通过；375×812下上传loading/error/成功与衣柜loading/empty已检查，无横向溢出。失败保留File/input/占位/draft_id，原地重试幂等。T9、完整录屏、人工可穿率、首次10张建档总计时与HTTP端到端P95仍未完成；本轮不改旧prompt/cases或评测证据。
@@ -51,6 +51,11 @@ D2全量244 pytest + 15 Vitest、lint及构建通过；375×812下上传loading/
 | T20 | 真实社区：四类发布/关注/点赞/评论/投票，衣橱与搭配导航合并；A—E及双设备验收完成 | docs/reports/t20-community.md | 分段test/lint、双设备真实API与375×812 | — | T19 | ✅ |
 | T21 | 首页服饰体验目录、详情与真实托管试穿；先体验版后平台接入 | docs/superpowers/specs/2026-11-19-tryon-experience-design.md | 分段全量test/lint，375×812，真实试穿需另确认资源与预算 | — | T19、T20 | 🟡 |
 | T22 | 我的中心、真实每日积分/互动/设置/收藏与私密OOTD，A—F及审查修复/移动端验收完成 | docs/reports/t22-personal-center.md | 409 pytest+76 Vitest、lint/build；双设备HTTP、26图375×812 | — | T18、T20、T21离线 | ✅ |
+| T23 | Liquid Glass 公共导航、悬浮底栏与主题/偏好适配；A6→B3 | docs/superpowers/specs/2026-11-21-liquid-glass-design.md | 分段test/lint、最终build与375×812滚动前后截图/返回验收 | — | T19、T20、T22 | ✅ |
+| T24 | AI试穿接入阿里云万相，保留入口/私有历史与预算 | docs/superpowers/specs/2026-11-28-aliyun-tryon-design.md | 分段test/lint、真实≤3次/≤3元、最终375px和build | 421pytest+84Vitest、lint/build405ms；真实2次提交/1次本机成功显示；预算2/3、usage1张；375px三态/切图/返回/历史、134冻结项不变；见reports/t24-aliyun-tryon.md | T21、T23 | ✅ |
+| T25 | 档案默认试穿形象、身材快照与首页原地异步按钮，完成后打开结果页 | docs/superpowers/specs/2026-11-30-inline-tryon-design.md | A8/B7/C8/D7分段test/lint，375px原地状态/预计等待/结果/历史，沿用剩余1次预算 | — | T18、T22、T24 | ⬜ |
+| T26 | 修复带尾部附加数据JPG试穿上传，长说明移设置隐私，保留简短确认 | docs/reports/t26-tryon-upload-privacy.md | 425pytest+84Vitest/lint/build；实际原图本地API、375px上传/隐私页；生成调用0 | — | T24 | ✅ |
+| T27 | 追加固定授权批次3次/新增≤3元，保留旧用量与日上限 | docs/reports/t27-tryon-budget.md | 428pytest+84Vitest/lint/build、实时配置200/剩余3、375px；生成0 | — | T24、T26 | ✅ |
 
 **关键路径**：T1 → T2 → T4 → T6 → T7 → T10 → T11 → T12（这条路径决定"什么时候有验收证据"）。
 T5 可以并行，但**按纪律串行**；T3 只为 T7 服务，不要提前做卡片墙美化。
@@ -348,6 +353,12 @@ make eval    # 生成 docs/reports/eval_v1.md
 
 | 任务 | 日期 | 实测证据（命令 + 关键输出） |
 |---|---|---|
+| T24实现 | 2026-11-28 | A5/B4/C8实现完成，全量414 passed in3.95s+84 Vitest、lint/build395ms通过；新DB/客户端/API/前端回归先RED后GREEN。真实第1次提交202，模型结果待核对；独立代码审查进行中，不宣称真实出图成功。 |
+| T24设计 | 2026-11-28 | 只读检查现有client/任务/入口/迁移；官方万相异步/双图Base64/价格核对，现有北京key的只读GET /models=200（191项），未生成，正式目录0/任务0。提出A5/B4/C8及固定唯一预算库/跨设备持久化3次预算，独立builder check通过（nothing important left），官方两张样例下载200并预览；git diff --check exit0。设计与限定修订待批准，未修改产品代码或现有配置，未跑功能验收。 |
+| T23最终 | 2026-11-21 | 409 passed in 4.88s、Tests83 passed(83)，lint exit0、build444ms；37图、主要流程Runtime0/375无溢出，首页上滑480px透色/blur24且前景filter none，末卡699.98<导航724；safe34时375/480末卡均在导航上方。衣橱末卡584.31<操作614、两栏间距10。偏好4次滚动auto；独立审查2组Important逐项RED→GREEN，体型对比1.078→9.944。134冻结mismatches=[]；真实Safari未测，未调用AI/发布/GitHub。见reports/t23-liquid-glass.md。 |
+| T23-B | 2026-11-21 | 3代码文件接入商品/帖子/衣橱公共控件与3处显式smooth偏好；make test→409 passed in 5.20s+Tests83 passed，lint exit0、build420ms。隔离Chrome衣橱减少动态效果实测由smooth变auto；最终视觉验收与独立审查待做。 |
+| T23-A | 2026-11-21 | 6代码/配置文件，新增7 Vitest先缺模块RED后GREEN；make test→409 passed in 4.43s、Tests83 passed(83)，make lint→All checks passed!、tsc exit0。A段实现完成，B段与浏览器验收待做，不宣称整体完成。 |
+| T23设计 | 2026-11-21 | 已核对现有 React/Vite、BottomNav、PersonalHeader、主要详情及三个显式smooth路径；独立builder check及复审通过，Wardrobe补入B3，设计/分段范围A6/B3待批准。git diff --check exit0，仅3份文档改动，未运行功能test/lint、未作页面验收或更改AGENTS。 |
 | T17主页入口修复 | 2026-11-20 | 旧根README按钮地址与上轮临时地址均匿名502/no tunnel；新通道首页/health200，仓库private=false。409 pytest+76 Vitest、lint通过；只更新根README入口及项目3份同步文档，远端3a38a9dd20b40f90aba79d17e5958bbf3f3ef313已回读一致；匿名GitHub原文200、新入口首页/health200。见reports/t17-profile-entry-fix.md。 |
 | T17同步T22 | 2026-11-20 | 509项快照、70项新增/更新（44文本+26图），远端64c1135d80166be8eab1d5d0dbbc013cd15a568c已回读；missing/mismatch/extra/outsideChanged均0。409 pytest+76 Vitest、lint通过；简历材料和配置密钥均未上传。后台临时HTTPS首页/health/最新App资源200，带设备头200/无设备头400，T22积分只读200；无新增模型调用，见reports/t17-sync-t22.md。 |
 | T22最终 | 2026-11-20 | 409 passed in 5.98s、76 Vitest、lint exit0、build469ms；26张375×812均scrollWidth375/Runtime0。真实双设备积分10重复不增、收藏1、收到3互动+1关注、OOTD照片/方案引用持久化、异设备404、反馈保存；StrictMode浏览器选图保存成功。审查5项均修复，慢分页串栏3→0、设置浏览器返回正确、历史只读task快照。134冻结项不变、旧test_db断言不变；清空A后B保留、当日积分0不补领；无真实试穿、部署或GitHub同步，见reports/t22-personal-center.md。 |
@@ -448,3 +459,13 @@ make eval    # 生成 docs/reports/eval_v1.md
 | T1 代理与预览入口 | 2026-11-12 | `curl -s -i localhost:5173/api/health` → `HTTP/1.1 404 Not Found`、`server: uvicorn`、`{"detail":"请求的接口不存在。"}`，后端日志为 `GET /api/health`，证明代理保留 `/api` 前缀并到达后端；该后端路由尚未定义，未冒充 200。`curl -s -o /dev/null -w "%{http_code}" 'localhost:5173/?state=loading'` 与 `/?state=error` 均返回 `200`；仅证明入口可达，**三态截图待人类验收**。 |
 | T1 收尾回归 | 2026-11-12 | 根目录 `make test` → pytest `4 passed in 0.16s` ＋ Vitest `Tests 4 passed (4)`，exit 0；`make lint` → `All checks passed!` ＋ `cd web && npx tsc --noEmit`，exit 0；`cd web && npm run build` → `29 modules transformed`、`built in 305ms`，exit 0。 |
 | **T1 三态 375×812** | 2026-11-12 | 设备模拟（CDP `Emulation.setDeviceMetricsOverride` width=375 height=812 dsf=2）+ `Page.captureScreenshot`，产物 `docs/reports/ui-t1/{01-empty,02-loading,03-error}.png`（750×1624 = 375×812@2x）。三态均 `innerWidth=375`、`document.documentElement.scrollWidth=375`、`.panel` 右边界 351 < 375 → **无横向溢出**；empty 态正文折 2 行、卡片右描边完整可见。 |
+
+| T24审查修复 | 2026-11-28 | 七文件后端修复：双向提供方同意、预算缺失拒绝、旧FASHN凭据隔离、UNKNOWN/查询429保护、签名URL日志隐藏及绝对20秒取消；真实第2任务完成，本轮计数2/3，无自动生成重试。最终421pytest+84Vitest、lint/build405ms通过；134冻结项不变。前端刷新/隐私说明与完整报告待归档提交。 |
+
+| T24结案 | 2026-11-28 | 真实第二任务完成并显示PNG1,031,907字节/768×1365，49,010ms；第一任务远端成功但被结果域名白名单拦截，如实计入次数。修复精确主机及绝对20秒期限；最终客户端只读查询/下载同任务成功，未再收费生成。421 passed in4.33s+84Vitest、lint、build405ms，134冻结项哈希不变，bundle密钥匹配0；正式目录示例1项/后端配置200/余额1。375×812真实结果、原图切换、返回、生成历史和三态已看；截图/人物/结果仅本机忽略目录。账单/新人额度/Safari真机未核实，不自动GitHub发布。 |
+
+| T25设计核查 | 2026-11-30 | 用户选择在我的档案设置默认形象；只读检查资料/头像/历史/试穿/清空和前端入口，核对官方编辑API。基线421 passed in4.31s+84Vitest、lint通过，134冻结哈希不变，统一预算spent2/remaining1。独立builder check指出zustand约束与既有React实现冲突，设计已纳入待人类批准的限定修订；无其他重要问题。新增设计文档，未修改产品代码/配置或调用生成。 |
+
+| T26结案 | 2026-11-30 | 原始JPG有完整EOI但后附24字节，旧严格末尾校验拒绝；新规范化保存/发送有效JPEG且原文件哈希不变。新增回归先3failed/1passed后全绿，425 passed in4.34s+84Vitest/lint/build407ms。真实照片本地替身API202、当前8000预检后在刻意无效票据处预期422、费用账本2→2；无真实生成。375×812文件预览/短确认开关/隐私完整四段实际检查，134冻结哈希不变，截图和私照不入Git。T25仍待批准。 |
+
+| T27结案 | 2026-11-30 | 人类批准再追加3次，新增费用上限3元。AGENTS和D16.1分别独立提交；固定批次t27-20261130初始化0/3、旧t24-initial保持3/3，禁止重复初始化重发。新增测试先RED后GREEN，428 passed in4.24s+84Vitest/lint/build396ms；真实配置GET200/remaining3，375×812页面显示3次无横溢出，134冻结哈希不变。没有生成，日3次保持，备份/截图仅忽略目录。 |

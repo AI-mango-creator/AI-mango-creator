@@ -1,0 +1,332 @@
+{
+  "visual": {
+    "before": {
+      "scrollY": 0,
+      "scrollHeight": 2685,
+      "navRect": {
+        "x": 16,
+        "y": 724,
+        "width": 343,
+        "height": 76,
+        "top": 724,
+        "right": 359,
+        "bottom": 800,
+        "left": 16
+      },
+      "background": "rgba(255, 253, 255, 0.66)",
+      "blur": "blur(24px) saturate(1.35)",
+      "filter": "none",
+      "foreground": "none"
+    },
+    "after": {
+      "scrollY": 480,
+      "scrollWidth": 375
+    },
+    "last": {
+      "lastBottom": 699.984375,
+      "navTop": 724,
+      "scrollY": 1873
+    },
+    "errors": []
+  },
+  "flow": [
+    {
+      "name": "product-light",
+      "width": 375,
+      "scrollWidth": 375,
+      "errors": 0
+    },
+    {
+      "productBack": true
+    },
+    {
+      "name": "home-light",
+      "width": 375,
+      "scrollWidth": 375,
+      "errors": 0
+    },
+    {
+      "name": "wardrobe-light",
+      "width": 375,
+      "scrollWidth": 375,
+      "errors": 0
+    },
+    {
+      "theme": "light",
+      "wardrobe": {
+        "navTop": 724,
+        "actionsBottom": 714
+      }
+    },
+    {
+      "name": "outfits-light",
+      "width": 375,
+      "scrollWidth": 375,
+      "errors": 0
+    },
+    {
+      "name": "community-light",
+      "width": 375,
+      "scrollWidth": 375,
+      "errors": 0
+    },
+    {
+      "name": "post-light",
+      "width": 375,
+      "scrollWidth": 375,
+      "errors": 0
+    },
+    {
+      "theme": "light",
+      "postBack": true
+    },
+    {
+      "name": "my-light",
+      "width": 375,
+      "scrollWidth": 375,
+      "errors": 0
+    },
+    {
+      "name": "settings-light",
+      "width": 375,
+      "scrollWidth": 375,
+      "errors": 0
+    },
+    {
+      "theme": "light",
+      "settingsBack": true
+    },
+    {
+      "name": "home-dark",
+      "width": 375,
+      "scrollWidth": 375,
+      "errors": 0
+    },
+    {
+      "name": "wardrobe-dark",
+      "width": 375,
+      "scrollWidth": 375,
+      "errors": 0
+    },
+    {
+      "theme": "dark",
+      "wardrobe": {
+        "navTop": 724,
+        "actionsBottom": 714
+      }
+    },
+    {
+      "name": "outfits-dark",
+      "width": 375,
+      "scrollWidth": 375,
+      "errors": 0
+    },
+    {
+      "name": "community-dark",
+      "width": 375,
+      "scrollWidth": 375,
+      "errors": 0
+    },
+    {
+      "name": "post-dark",
+      "width": 375,
+      "scrollWidth": 375,
+      "errors": 0
+    },
+    {
+      "theme": "dark",
+      "postBack": true
+    },
+    {
+      "name": "my-dark",
+      "width": 375,
+      "scrollWidth": 375,
+      "errors": 0
+    },
+    {
+      "name": "settings-dark",
+      "width": 375,
+      "scrollWidth": 375,
+      "errors": 0
+    },
+    {
+      "theme": "dark",
+      "settingsBack": true
+    }
+  ],
+  "adapt": [
+    {
+      "name": "reduced-transparency",
+      "width": 375,
+      "scrollWidth": 375,
+      "bg": "rgb(250, 247, 252)",
+      "blur": "none",
+      "filter": "none",
+      "reduced": true,
+      "contrast": false
+    },
+    {
+      "name": "increased-contrast-dark",
+      "width": 375,
+      "scrollWidth": 375,
+      "bg": "rgb(48, 41, 54)",
+      "blur": "none",
+      "filter": "none",
+      "reduced": false,
+      "contrast": true
+    },
+    {
+      "name": "regular-dark",
+      "width": 375,
+      "scrollWidth": 375,
+      "bg": "rgba(39, 32, 46, 0.7)",
+      "blur": "blur(24px) saturate(1.35)",
+      "filter": "none",
+      "reduced": false,
+      "contrast": false
+    },
+    {
+      "safeAreaOverride": true
+    },
+    {
+      "width": 375,
+      "scrollWidth": 375,
+      "safeBottom": "46px",
+      "lastBottom": 665.984375,
+      "navTop": 690
+    },
+    {
+      "width": 480,
+      "scrollWidth": 480,
+      "safeBottom": "46px",
+      "lastBottom": 666.0625,
+      "navTop": 690
+    },
+    {
+      "fallbackSimulated": true,
+      "bg": "rgb(250, 247, 252)",
+      "blur": "none"
+    },
+    {
+      "errors": 0
+    }
+  ],
+  "states": [
+    {
+      "name": "home-loading",
+      "width": 375,
+      "scrollWidth": 375
+    },
+    {
+      "name": "home-error",
+      "width": 375,
+      "scrollWidth": 375
+    },
+    {
+      "name": "home-empty",
+      "width": 375,
+      "scrollWidth": 375
+    },
+    {
+      "name": "points-loading",
+      "width": 375,
+      "scrollWidth": 375
+    },
+    {
+      "name": "points-error",
+      "width": 375,
+      "scrollWidth": 375
+    },
+    {
+      "name": "points-empty",
+      "width": 375,
+      "scrollWidth": 375
+    },
+    {
+      "name": "messages-empty",
+      "width": 375,
+      "scrollWidth": 375
+    },
+    {
+      "backFromMessages": true,
+      "errors": 0
+    }
+  ],
+  "motion-all": {
+    "calls": [
+      {
+        "kind": "into",
+        "behavior": "auto"
+      },
+      {
+        "kind": "into",
+        "behavior": "auto"
+      },
+      {
+        "kind": "into",
+        "behavior": "auto"
+      },
+      {
+        "kind": "to",
+        "behavior": "auto"
+      }
+    ],
+    "transition": "0s",
+    "scrollWidth": 375,
+    "passed": true,
+    "errors": 0
+  },
+  "weather-current": {
+    "passed": true,
+    "cardBackground": "rgb(33, 29, 38)",
+    "cardImage": "none",
+    "temperature": "rgb(241, 234, 246)",
+    "dateBackground": "rgb(44, 38, 51)",
+    "dateForeground": "rgb(241, 234, 246)",
+    "selectedBackground": "linear-gradient(rgb(245, 87, 220), rgb(236, 96, 211))",
+    "scrollWidth": 375
+  },
+  "shape-current": {
+    "background": "rgba(168, 91, 157, 0.3)",
+    "text": "rgb(241, 234, 246)",
+    "contrast": 9.944377980233511,
+    "scrollWidth": 375,
+    "passed": true
+  },
+  "ootd-current": {
+    "background": "rgba(168, 91, 157, 0.3)",
+    "text": "rgb(241, 234, 246)",
+    "selected": "true",
+    "segmentBackground": "rgba(168, 91, 157, 0.3)",
+    "scrollWidth": 375,
+    "passed": true
+  },
+  "wardrobe-current": [
+    {
+      "width": 375,
+      "scrollWidth": 375,
+      "lastBottom": 584.3125,
+      "actionsTop": 614,
+      "actionsBottom": 680,
+      "navTop": 690,
+      "placeholderBackground": "rgb(44, 38, 51)",
+      "placeholderColor": "rgb(189, 176, 198)"
+    },
+    {
+      "width": 480,
+      "scrollWidth": 480,
+      "lastBottom": 584.3125,
+      "actionsTop": 614,
+      "actionsBottom": 680,
+      "navTop": 690,
+      "placeholderBackground": "rgb(44, 38, 51)",
+      "placeholderColor": "rgb(189, 176, 198)"
+    }
+  ],
+  "frozen": {
+    "count": 134,
+    "mismatches": []
+  },
+  "screenshots": 37,
+  "fixture_llm_log_exists": false
+}

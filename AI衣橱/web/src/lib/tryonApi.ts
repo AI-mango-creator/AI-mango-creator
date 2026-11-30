@@ -23,9 +23,9 @@ export async function issueTicket(id:string,signal?:AbortSignal,fetcher:typeof f
 export async function recentTryons(id:string,signal?:AbortSignal){const data=await request('/tryons?product_id='+encodeURIComponent(id),{},signal);if(!Array.isArray(data))throw new Error('试穿记录无效。');return data.map(job);}
 export async function getTryon(id:string,signal?:AbortSignal,fetcher:typeof fetch=fetch){return job(await request('/tryons/'+encodeURIComponent(id),{},signal,fetcher));}
 export async function deleteTryon(id:string){await request('/tryons/'+encodeURIComponent(id),{method:'DELETE'});}
-export async function createTryon(id:string,ticket:string,photo:File,consent:boolean,signal?:AbortSignal,fetcher:typeof fetch=fetch,expectedOwner=getDeviceId()){
+export async function createTryon(id:string,ticket:string,photo:File,consent:boolean,signal?:AbortSignal,fetcher:typeof fetch=fetch,expectedOwner=getDeviceId(),consentVersion?:string){
  if(!consent)throw new Error('请先同意照片使用权和向试穿服务发送处理。');if(!['image/jpeg','image/png','image/webp'].includes(photo.type)||!photo.size||photo.size>10*1024*1024)throw new Error('请选择10MB以内的JPG/PNG/WebP照片。');
- const data=new FormData();data.set('product_id',id);data.set('ticket',ticket);data.set('photo',photo);data.set('consent','true');return job(await request('/tryons',{method:'POST',body:data},signal,fetcher,false,expectedOwner));
+ const data=new FormData();data.set('product_id',id);data.set('ticket',ticket);data.set('photo',photo);data.set('consent','true');if(consentVersion)data.set('consent_version',consentVersion);return job(await request('/tryons',{method:'POST',body:data},signal,fetcher,false,expectedOwner));
 }
 export function watchTryonPhoto(kind:'product'|'result',id:string,onState:(x:PhotoState)=>void,fetcher:typeof fetch=fetch){const c=new AbortController();let url='';function release(){if(url){URL.revokeObjectURL(url);url='';}}function fail(){release();if(!c.signal.aborted)onState({status:'error',url:''});}onState({status:'loading',url:''});
  void request(kind==='product'?'/experience/products/'+encodeURIComponent(id)+'/photo':'/tryons/'+encodeURIComponent(id)+'/result',{},c.signal,fetcher,true).then(data=>{if(c.signal.aborted)return;if(!(data instanceof Blob)||!data.type.startsWith('image/'))throw new Error();url=URL.createObjectURL(data);onState({status:'ready',url});}).catch(fail);return{fail,dispose(){c.abort();release();}};
@@ -34,12 +34,19 @@ export function watchTryonPhoto(kind:'product'|'result',id:string,onState:(x:Pho
 // One explicit attempt owns one ticket, including lost-response and concurrent retries.
 export class TryonAttempt{
  private pending:Promise<Ticket>|null=null;
- constructor(private productId:string,private owner=getDeviceId()){}
+ constructor(private productId:string,private owner=getDeviceId(),private consentVersion?:string){}
  async submit(photo:File,consent:boolean,signal?:AbortSignal,fetcher:typeof fetch=fetch){
   if(getDeviceId()!==this.owner)throw new Error('设备已变化，请重新打开试穿。');
   if(!consent)throw new Error('请先确认照片处理说明。');
   if(!this.pending)this.pending=issueTicket(this.productId,signal,fetcher).catch(e=>{this.pending=null;throw e;});
   const token=await this.pending;
-  return createTryon(this.productId,token.ticket,photo,consent,signal,fetcher,this.owner);
+  return createTryon(this.productId,token.ticket,photo,consent,signal,fetcher,this.owner,this.consentVersion);
  }
+}
+
+export type TryonConfiguration={enabled:boolean;version:string;provider:string;remaining:number;message:string};
+export async function tryonConfiguration(signal?:AbortSignal,fetcher:typeof fetch=fetch):Promise<TryonConfiguration>{
+ const x=await request('/tryons/config',{},signal,fetcher);
+ if(!obj(x)||typeof x.enabled!=='boolean'||typeof x.version!=='string'||typeof x.provider!=='string'||typeof x.message!=='string'||typeof x.remaining!=='number'||!Number.isInteger(x.remaining)||x.remaining<0||x.remaining>3)throw new Error('试穿配置有误，请刷新页面。');
+ return {enabled:x.enabled,version:x.version,provider:x.provider,remaining:x.remaining,message:x.message};
 }

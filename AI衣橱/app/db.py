@@ -45,7 +45,11 @@ def init_db(db_path: Path = DB_PATH) -> None:
                                 and any(row["name"] == "wardrobe_group" and row["type"].upper() == "TEXT"
                                         for row in connection.execute("PRAGMA table_info(wardrobe_items)"))
                             )
-                            if not added_group:
+                            added_provider = any(
+                                statement.strip().startswith('ALTER TABLE tryon_jobs ADD COLUMN '+column+' ')
+                                and any(r['name']==column and r['type'].upper()=='TEXT' for r in connection.execute('PRAGMA table_info(tryon_jobs)'))
+                                for column in ('provider_version','provider_base_url'))
+                            if not added_group and not added_provider:
                                 connection.execute(statement)
                         statement = ""
                 if statement.strip():
@@ -187,7 +191,7 @@ def issue_tryon_ticket(db_path, owner_id, product_id, *, now=None):
     return {"ticket": data+'.'+signature, "request_id": values['request'], "expires_at": values['expires']}
 
 
-def reserve_tryon(db_path, owner_id, product_id, ticket, digest, *, now=None):
+def reserve_tryon(db_path, owner_id, product_id, ticket, digest, *, now=None, provider_version='fashn.tryon-v1.6', provider_base_url='', budget_path=None):
     import base64
     import hashlib
     import hmac
@@ -208,7 +212,19 @@ def reserve_tryon(db_path, owner_id, product_id, ticket, digest, *, now=None):
             raise ValueError()
     except (ValueError, KeyError, TypeError):
         raise HTTPException(422, '试穿凭据无效，请重新确认试穿。') from None
+    budget = Path(budget_path or db_path).resolve()
+    aliyun = provider_version == 'aliyun.wan2.7-image.tryon-v1'
+    if aliyun and not budget.is_file():
+        raise HTTPException(503, '试穿预算账本缺失，已停止在线生成。')
     with closing(connect_db(db_path)) as db, db:
+        prefix = ''
+        if aliyun and budget != Path(db_path).resolve():
+            db.execute('ATTACH DATABASE ? AS budgetdb', (str(budget),))
+            prefix = 'budgetdb.'
+        if aliyun:
+            for schema in ('main', 'budgetdb') if prefix else ('main',):
+                if db.execute(f'PRAGMA {schema}.journal_mode').fetchone()[0] == 'wal':
+                    raise HTTPException(503, '试穿预算库模式不受支持，请联系维护者。')
         db.execute('BEGIN IMMEDIATE')
         current, day, midnight = _quota_day(now)
         if value['expires'] <= current.timestamp():
@@ -229,9 +245,54 @@ def reserve_tryon(db_path, owner_id, product_id, ticket, digest, *, now=None):
             raise HTTPException(429, '今日试穿已达3次上限，请明天再试。')
         if os.getenv('APP_SHARE_MODE') == '1' and db.execute('SELECT coalesce(sum(tryon),0) FROM tryon_daily_quotas WHERE day=?', (day,)).fetchone()[0] >= 10:
             raise HTTPException(429, '测试服务今日试穿总额度已用完，请明天再试。')
-        job = TryonJob(id='T'+uuid4().hex, owner_id=owner_id, request_id=value['request'],
+        if aliyun:
+            budget_id, remaining = tryon_budget_state(db, prefix)
+            if remaining < 1:
+                raise HTTPException(429, '本轮在线试穿体验额度已用完，请联系维护者确认新预算。')
+            db.execute(f'UPDATE {prefix}tryon_provider_budgets SET spent=spent+1 WHERE id=?', (budget_id,))
+        job = TryonJob(provider_version=provider_version, provider_base_url=provider_base_url, id='T'+uuid4().hex, owner_id=owner_id, request_id=value['request'],
                        request_hash=digest, product_id=product_id, created_at=current.timestamp())
         values = to_db_values(job)
         db.execute(f"INSERT INTO tryon_jobs ({','.join(values)}) VALUES ({','.join(':'+x for x in values)})", values)
         db.execute('UPDATE tryon_daily_quotas SET tryon=tryon+1,tryon_request_hashes=? WHERE owner_hash=? AND day=?', (json.dumps(seen+[request_hash]), key, day))
         return dict(db.execute('SELECT * FROM tryon_jobs WHERE id=?', (job.id,)).fetchone()), False
+
+
+def initialize_tryon_budget(path):
+    """Explicit operator action only; never resets an existing budget."""
+    init_db(path)
+    with closing(connect_db(path)) as db, db:
+        db.execute("INSERT INTO tryon_provider_budgets VALUES ('t24-initial',0,20,300,'{}') ON CONFLICT DO NOTHING")
+
+
+def tryon_budget_state(db, prefix=''):
+    """Only explicitly authorized fixed batches; never infer grants from dates."""
+    from fastapi import HTTPException
+    if prefix not in ('', 'budgetdb.'):
+        raise ValueError('Invalid budget schema')
+    rows = {r['id']: r for r in db.execute(f"SELECT * FROM {prefix}tryon_provider_budgets WHERE id IN ('t24-initial','t27-20261130')")}
+    initial = rows.get('t24-initial')
+    extension = rows.get('t27-20261130')
+    if initial is None or (extension is not None and initial['spent'] != 3):
+        raise HTTPException(503, '试穿预算记录缺失或不一致，在线生成已暂停。')
+    for row in rows.values():
+        if row['unit_fen'] != 20 or row['limit_fen'] != 300 or not 0 <= row['spent'] <= 3:
+            raise HTTPException(503, '试穿预算配置不一致，在线生成已暂停。')
+    active = extension if extension is not None else initial
+    return active['id'], max(0, min(3-active['spent'], (active['limit_fen']-active['spent']*20)//20))
+
+
+def authorize_tryon_extension(path):
+    """Operator-only T27 grant approved 2026-11-30; idempotent, not an HTTP API."""
+    from fastapi import HTTPException
+    if not Path(path).is_file():
+        raise HTTPException(503, '原试穿预算账本不存在，不能追加。')
+    with closing(connect_db(path)) as db, db:
+        db.execute('BEGIN IMMEDIATE')
+        tryon_budget_state(db)
+        initial = db.execute("SELECT spent FROM tryon_provider_budgets WHERE id='t24-initial'").fetchone()
+        if initial['spent'] != 3:
+            raise HTTPException(409, '原试穿批次尚未用完，不能重复追加。')
+        from app.models import TryonProviderBudget
+        values = to_db_values(TryonProviderBudget(id='t27-20261130', sources={'id':'user'}))
+        db.execute("INSERT INTO tryon_provider_budgets(id,spent,unit_fen,limit_fen,sources) VALUES (:id,:spent,:unit_fen,:limit_fen,:sources) ON CONFLICT DO NOTHING", values)

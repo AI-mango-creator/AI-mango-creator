@@ -32,13 +32,18 @@ def ticket(product_id: ProductId, path: Database, owner: Owner):
     return tryon.ticket(path, owner, product_id)
 
 
+@router.get('/api/tryons/config')
+def configuration(owner: Owner):
+    return tryon.configuration_view()
+
+
 @router.post('/api/tryons', response_model=TryonView, status_code=202)
 def create(path: Database, owner: Owner, product_id: Annotated[str, Form(max_length=80)],
-           ticket: Annotated[str, Form(max_length=2048)], consent: Annotated[bool, Form()], photo: Annotated[UploadFile, File()]):
+           ticket: Annotated[str, Form(max_length=2048)], consent: Annotated[bool, Form()], photo: Annotated[UploadFile, File()], consent_version: Annotated[str | None, Form(max_length=100)] = None):
     data = photo.file.read(10*1024*1024+1)
     if len(data)>10*1024*1024:
         raise HTTPException(413, '照片超过10MB，请选择较小图片。')
-    return tryon.create(path, owner, product_id, ticket, data, consent)
+    return tryon.create(path, owner, product_id, ticket, data, consent, consent_version)
 
 
 @router.get('/api/tryons', response_model=list[TryonView])

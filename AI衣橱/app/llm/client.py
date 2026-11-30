@@ -240,9 +240,10 @@ def vision(prompt, image, *, model, prompt_version, case_id, validate,
 
 # T21 native image API. Existing chat/vision and their log format are unchanged.
 _tryon_http_client = httpx2.Client
+_aliyun_http_client = httpx2.AsyncClient
 
 
-def tryon_configuration():
+def tryon_configuration(provider=None):
     values = {}
     try:
         for line in ENV_PATH.read_text().splitlines() if ENV_PATH.exists() else []:
@@ -254,6 +255,8 @@ def tryon_configuration():
                 values[name] = value
     except (OSError, ValueError):
         raise LLMError('MODEL_CONFIG', '无法读取试穿配置，请检查.env。') from None
+    if (provider or os.environ.get('TRYON_PROVIDER', values.get('TRYON_PROVIDER', 'fashn'))) == 'aliyun':
+        return _aliyun_config(values)
     key = os.environ.get('FASHN_API_KEY', values.get('FASHN_API_KEY', '')).strip()
     if not key or key.startswith(('your-', '<')):
         raise LLMError('MODEL_CONFIG', '试穿服务尚未配置，请在后端.env设置FASHN_API_KEY。')
@@ -263,7 +266,7 @@ def tryon_configuration():
 def _tryon_request(method, suffix, body=None):
     from app.models import ProviderTryon
 
-    key = tryon_configuration()
+    key = tryon_configuration('fashn')
     started, outcome = perf_counter(), 'failed'
     try:
         with _tryon_http_client(timeout=20, follow_redirects=False) as transport:
@@ -309,3 +312,170 @@ def tryon_status(task_id):
     if not re.fullmatch(r'[A-Za-z0-9_-]{1,200}', task_id):
         raise LLMError('MODEL_RESPONSE', '试穿任务编号无效。')
     return _tryon_request('GET', 'status/'+task_id)
+
+
+ALIYUN_TRYON_VERSION = 'aliyun.wan2.7-image.tryon-v1'
+
+
+def _aliyun_config(values):
+    from urllib.parse import urlsplit
+    key = os.environ.get('DASHSCOPE_API_KEY', values.get('DASHSCOPE_API_KEY', '')).strip()
+    base = os.environ.get('TRYON_BASE_URL', values.get('TRYON_BASE_URL', '')).strip()
+    if not base:
+        base = os.environ.get('DASHSCOPE_BASE_URL', values.get('DASHSCOPE_BASE_URL', ''))
+        u = urlsplit(base)
+        base = 'https://'+(u.hostname or '')
+    u = urlsplit(base)
+    import re
+    if not key or key.startswith(('your-', '<')) or u.scheme != 'https' or u.username or u.password or u.port or u.query or u.fragment or u.path not in ('', '/') or not (u.hostname == 'dashscope.aliyuncs.com' or re.fullmatch(r'[A-Za-z0-9-]+\.cn-beijing\.maas\.aliyuncs\.com', u.hostname or '')):
+        raise LLMError('MODEL_CONFIG', '请配置北京地域百炼密钥和正确的试穿地址。')
+    from app.db import PROJECT_ROOT
+    budget = os.environ.get('TRYON_BUDGET_DB', values.get('TRYON_BUDGET_DB', str(PROJECT_ROOT/'data/app.db')))
+    if not Path(budget).is_absolute():
+        raise LLMError('MODEL_CONFIG', '试穿预算库必须配置绝对路径。')
+    return {'key': key, 'base': base.rstrip('/'), 'version': ALIYUN_TRYON_VERSION, 'budget_path': str(Path(budget).resolve())}
+
+
+def aliyun_tryon_preflight(data):
+    from app.services.community import _image
+    mime, _ = _image(data)
+    width = height = 0
+    if mime == 'image/png':
+        width, height = int.from_bytes(data[16:20], 'big'), int.from_bytes(data[20:24], 'big')
+        if data[25] not in (0, 2) or b'tRNS' in data:
+            raise LLMError('MODEL_RESPONSE', '试穿请选择不透明PNG或JPG图片。')
+    elif mime == 'image/jpeg':
+        pos = 2
+        while pos+8 < len(data):
+            if data[pos] != 255:
+                break
+            while data[pos] == 255:
+                pos += 1
+            marker = data[pos];pos += 1
+            if marker in (0xD8, 0xD9):
+                continue
+            size = int.from_bytes(data[pos:pos+2], 'big')
+            if marker in (0xC0, 0xC1, 0xC2):
+                height, width = int.from_bytes(data[pos+3:pos+5], 'big'), int.from_bytes(data[pos+5:pos+7], 'big')
+                break
+            if size < 2:
+                break
+            pos += size
+    elif mime == 'image/webp':
+        kind, chunk = data[12:16], data[20:]
+        if kind == b'VP8X':
+            width, height = int.from_bytes(chunk[4:7], 'little')+1, int.from_bytes(chunk[7:10], 'little')+1
+        elif kind == b'VP8 ':
+            width, height = int.from_bytes(chunk[6:8], 'little') & 16383, int.from_bytes(chunk[8:10], 'little') & 16383
+        elif kind == b'VP8L':
+            bits = int.from_bytes(chunk[1:5], 'little');width, height = (bits & 16383)+1, ((bits >> 14) & 16383)+1
+    if not (240 <= width <= 8000 and 240 <= height <= 8000 and 1/8 <= width/height <= 8):
+        raise LLMError('MODEL_RESPONSE', '试穿照片宽高需为240–8000像素，比例在1:8至8:1之间。')
+    return 'data:'+mime+';base64,'+base64.b64encode(data).decode('ascii')
+
+
+def _aliyun_bounded(operation):
+    import asyncio
+
+    async def run():
+        return await asyncio.wait_for(operation, timeout=20)
+    return asyncio.run(run())
+
+
+def _aliyun_task(method, suffix, config, body=None):
+    from app.models import AliyunTaskResponse
+    started = perf_counter();outcome = 'failed';request_id = None;image_count = None
+    try:
+        async def request():
+            async with _aliyun_http_client(timeout=20, follow_redirects=False) as transport:
+                headers = {'Authorization': 'Bearer '+config['key']}
+                if method == 'POST':
+                    headers['X-DashScope-Async'] = 'enable'
+                    return await transport.post(config['base']+'/api/v1/'+suffix, headers=headers, json=body)
+                return await transport.get(config['base']+'/api/v1/'+suffix, headers=headers)
+        r = _aliyun_bounded(request())
+        if r.status_code in (401,403):
+            raise LLMError('MODEL_CONFIG', '阿里云试穿未授权，请检查模型权限、地域或账户余额。', http_status=r.status_code)
+        if r.status_code == 429:
+            raise LLMError('MODEL_RATE_LIMIT', '阿里云试穿繁忙，请稍后查询原任务。', http_status=429)
+        if not 200 <= r.status_code < 300:
+            raise LLMError('MODEL_NETWORK', '阿里云试穿服务返回异常，请稍后查询原任务。', http_status=r.status_code)
+        if len(r.content) > 1024*1024:
+            raise ValueError()
+        result = AliyunTaskResponse.model_validate(r.json())
+        import re
+        request_id = result.request_id if result.request_id and re.fullmatch(r'[A-Za-z0-9-]{1,100}',result.request_id) else None
+        image_count = result.usage.image_count if result.usage else None
+        outcome = 'ok'
+        return result.output
+    except (httpx2.TimeoutException, TimeoutError):
+        raise LLMError('MODEL_TIMEOUT', '试穿请求超时，请查询原任务，不要重复生成。') from None
+    except httpx2.HTTPError:
+        raise LLMError('MODEL_NETWORK', '试穿连接中断，请查询原任务。') from None
+    except (ValidationError,ValueError):
+        raise LLMError('MODEL_RESPONSE', '阿里云试穿响应格式有误。') from None
+    finally:
+        _write_log({'event':'tryon_call','case_id':_request.get().case_id if _request.get() else str(uuid4()),'prompt_version':ALIYUN_TRYON_VERSION,'latency_ms':round((perf_counter()-started)*1000),'prompt_tokens':None,'completion_tokens':None,'degraded':False,'operation':method,'outcome':outcome,'provider_request_id':request_id,'image_count':image_count})
+
+
+def aliyun_tryon_submit(person, garment, category, config):
+    from app.models import ProviderTryon
+    labels = {'tops':'上装','bottoms':'下装','one-pieces':'连衣裙或连体衣'}
+    if category not in labels:
+        raise LLMError('MODEL_RESPONSE', '此类服饰暂不支持试穿。')
+    prompt = (ROOT/'prompts/tryon_edit.v1.md').read_text().split('\n',1)[1].format(category=labels[category])
+    body = {'model':'wan2.7-image','input':{'messages':[{'role':'user','content':[{'image':aliyun_tryon_preflight(garment)},{'image':aliyun_tryon_preflight(person)},{'text':prompt}]}]},'parameters':{'size':'1K','n':1,'enable_sequential':False,'watermark':True,'seed':42}}
+    result = _aliyun_task('POST','services/aigc/image-generation/generation',config,body)
+    return ProviderTryon(id=result.task_id,status='starting')
+
+
+def aliyun_tryon_download(url):
+    from urllib.parse import urlsplit
+
+    from app.services.community import MAX_IMAGE, _image
+    u = urlsplit(url)
+    if u.scheme != 'https' or u.username or u.password or u.port or u.fragment or u.hostname not in {'dashscope-result-bj.oss-cn-beijing.aliyuncs.com','dashscope-result-sh.oss-cn-shanghai.aliyuncs.com','dashscope-f4de.oss-accelerate.aliyuncs.com'}:
+        raise LLMError('MODEL_RESPONSE', '试穿结果地址不受信任，已停止下载。')
+    import logging
+    class PrivateResultLog(logging.Filter):
+        def filter(self, record):
+            record.msg = '试穿结果HTTP请求（地址已隐藏）';record.args = ()
+            return True
+    logger = logging.getLogger('httpx2')
+    if not any(type(f).__name__=='PrivateResultLog' for f in logger.filters):
+        logger.addFilter(PrivateResultLog())
+    try:
+        async def download():
+            async with _aliyun_http_client(timeout=20,follow_redirects=False) as t, t.stream('GET',url) as r:
+                if r.status_code != 200:
+                    raise LLMError('MODEL_NETWORK','试穿结果暂时无法下载，请查询原任务。')
+                data = bytearray()
+                async for chunk in r.aiter_bytes():
+                    data.extend(chunk)
+                    if len(data)>MAX_IMAGE:
+                        raise LLMError('MODEL_RESPONSE','试穿图片超过10MB。')
+                return bytes(data)
+        data = _aliyun_bounded(download())
+        mime,_ = _image(data)
+        return 'data:'+mime+';base64,'+base64.b64encode(data).decode('ascii')
+    except (httpx2.HTTPError, TimeoutError):
+        raise LLMError('MODEL_NETWORK','试穿结果下载中断或超时，请查询原任务。') from None
+
+
+def aliyun_tryon_status(task_id, config):
+    import re
+
+    from app.models import ProviderTryon
+    if not re.fullmatch(r'[A-Za-z0-9_-]{1,200}',task_id):
+        raise LLMError('MODEL_RESPONSE','试穿任务编号无效。')
+    result = _aliyun_task('GET','tasks/'+task_id,config)
+    if result.task_id != task_id:
+        raise LLMError('MODEL_RESPONSE','试穿任务编号不匹配。')
+    state = {'PENDING':'in_queue','RUNNING':'processing','SUCCEEDED':'completed','FAILED':'failed','CANCELED':'failed','UNKNOWN':'unknown'}[result.task_status]
+    output = None
+    if state == 'completed':
+        urls = [c.image for choice in result.choices for c in choice.message.content if c.image]
+        if len(urls) != 1:
+            raise LLMError('MODEL_RESPONSE','试穿结果图片数量不正确。')
+        output = [aliyun_tryon_download(urls[0])]
+    return ProviderTryon(id=task_id,status=state,output=output)

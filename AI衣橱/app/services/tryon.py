@@ -8,11 +8,17 @@ from time import time
 
 from fastapi import HTTPException
 
-from app.db import connect_db, issue_tryon_ticket, owner_lock, reserve_tryon
+from app.db import (
+    connect_db,
+    issue_tryon_ticket,
+    owner_lock,
+    reserve_tryon,
+    tryon_budget_state,
+)
 from app.llm import client
 from app.llm.errors import LLMError
 from app.models import ExperienceProductView, TryonView
-from app.services.community import MAX_IMAGE, _image
+from app.services.community import MAX_IMAGE, _image, normalize_image
 
 MESSAGES = {
     'submitting': '正在提交，请勿重复操作。', 'starting': '试穿任务已提交，正在准备…',
@@ -26,7 +32,7 @@ MESSAGES = {
 def _view(row):
     message = {'MODEL_CONFIG': '试穿服务暂不可用，请联系维护者检查配置。', 'MODEL_RATE_LIMIT': '试穿服务正忙，请稍后重新确认试穿。', 'parse': '试穿结果格式有误，请稍后重新确认试穿。'}.get(row['error_kind'], MESSAGES[row['status']]) if row['status']=='failed' else MESSAGES[row['status']]
     return TryonView(id=row['id'], product_id=row['product_id'], status=row['status'],
-                     message=message, has_result=row['status']=='completed' and bool(row['result_path']), latency_ms=row['latency_ms'])
+                     message=message, has_result=row['status']=='completed' and bool(row['result_path']), latency_ms=row['latency_ms'], version=row.get('provider_version','fashn.tryon-v1.6'))
 
 
 def products(path):
@@ -74,20 +80,36 @@ def recent(path, owner, product_id):
         return [_view(dict(r)) for r in db.execute('SELECT * FROM tryon_jobs WHERE owner_id=? AND product_id=? ORDER BY created_at DESC LIMIT 3', (owner, product_id))]
 
 
-def create(path, owner, product_id, token, photo, consent):
+def create(path, owner, product_id, token, photo, consent, consent_version=None):
     path = Path(path).resolve()
     if not consent:
         raise HTTPException(422, '请先确认照片使用权及向试穿服务发送处理。')
+    photo = normalize_image(photo)
     _, extension = _image(photo)
     garment, _ = product_photo(path, product_id)
     item = product(path, product_id)
     try:
-        client.tryon_configuration()
+        config = client.tryon_configuration()
     except LLMError:
         raise HTTPException(503, '试穿服务暂未启用，请联系维护者或稍后再试。') from None
+    aliyun = isinstance(config, dict)
+    expected_version = config['version'] if aliyun else 'fashn.tryon-v1.6'
+    if consent_version is not None and consent_version != expected_version:
+        raise HTTPException(409, '试穿提供方已变化，请重新确认照片处理说明。')
+    if aliyun:
+        import os
+        if os.getenv('APP_SHARE_MODE') == '1':
+            raise HTTPException(503, '公开测试服务暂未开放付费试穿。')
+        if consent_version != config['version']:
+            raise HTTPException(409, '试穿提供方已变化，请重新确认照片处理说明。')
+        try:
+            client.aliyun_tryon_preflight(photo)
+            client.aliyun_tryon_preflight(garment)
+        except LLMError as exc:
+            raise HTTPException(422, str(exc)) from None
     digest = hashlib.sha256(product_id.encode()+photo).hexdigest()
     with owner_lock(path, owner):
-        row, reused = reserve_tryon(path, owner, product_id, token, digest)
+        row, reused = reserve_tryon(path, owner, product_id, token, digest, **({'provider_version':config['version'],'provider_base_url':config['base'],'budget_path':config['budget_path']} if aliyun else {}))
         if reused:
             return _view(row)
         relative = f'uploads/{owner}/tryon/{row["id"]}/person{extension}'
@@ -104,7 +126,7 @@ def create(path, owner, product_id, token, photo, consent):
     state, provider, error = 'starting', None, None
     try:
         with client.request_context(case_id=row['id'], prompt_version='fashn.tryon-v1.6'):
-            response = client.tryon_submit(photo, garment, item['category'])
+            response = client.aliyun_tryon_submit(photo, garment, item['category'], config) if aliyun else client.tryon_submit(photo, garment, item['category'])
         if response.error:
             state, error = 'failed', 'provider'
         else:
@@ -131,14 +153,18 @@ def get(path, owner, task_id):
         if now-row['created_at'] >= 120 or row['polls'] >= 30:
             db.execute("UPDATE tryon_jobs SET status='timed_out',latency_ms=? WHERE id=? AND owner_id=?", (round((now-row['created_at'])*1000), task_id, owner))
             return _view(_job(db, owner, task_id))
-        if now-row['last_poll'] < 2:
+        if now-row['last_poll'] < (4 if row['provider_version']==client.ALIYUN_TRYON_VERSION else 2):
             return _view(row)
         lease = now+25
         db.execute('UPDATE tryon_jobs SET polls=polls+1,last_poll=? WHERE id=? AND owner_id=?', (lease, task_id, owner))
     image_data, extension, state, error = None, None, row['status'], None
     try:
         with client.request_context(case_id=task_id, prompt_version='fashn.tryon-v1.6'):
-            response = client.tryon_status(row['provider_task_id'])
+            if row['provider_version'] == client.ALIYUN_TRYON_VERSION:
+                stored_config = client.tryon_configuration('aliyun')
+                response = client.aliyun_tryon_status(row['provider_task_id'], {**stored_config,'base':row['provider_base_url']})
+            else:
+                response = client.tryon_status(row['provider_task_id'])
         if response.id != row['provider_task_id'] or response.status is None:
             raise LLMError('MODEL_RESPONSE', '任务响应无效。')
         state = response.status
@@ -156,7 +182,7 @@ def get(path, owner, task_id):
                 raise ValueError()
     except LLMError as exc:
         error = exc.code
-        if exc.code in ('MODEL_CONFIG', 'MODEL_RATE_LIMIT', 'MODEL_RESPONSE'):
+        if exc.code in ('MODEL_CONFIG', 'MODEL_RESPONSE') or (exc.code=='MODEL_RATE_LIMIT' and row['provider_version']!=client.ALIYUN_TRYON_VERSION):
             state = 'failed'
     except (ValueError, HTTPException):
         state, error = 'failed', 'parse'
@@ -194,3 +220,25 @@ def delete(path, owner, task_id):
 
 def clear_for_owner(db, owner):
     db.execute('DELETE FROM tryon_jobs WHERE owner_id=?', (owner,))
+
+
+def configuration_view():
+    try:
+        config = client.tryon_configuration()
+    except LLMError:
+        return {'enabled':False,'version':'','provider':'试穿服务','remaining':0,'message':'在线试穿尚未配置，请联系维护者。'}
+    if not isinstance(config,dict):
+        return {'enabled':True,'version':'fashn.tryon-v1.6','provider':'FASHN','remaining':3,'message':'人物与服饰图发送至FASHN处理。'}
+    import os
+    if os.getenv('APP_SHARE_MODE')=='1':
+        return {'enabled':False,'version':config['version'],'provider':'阿里云万相','remaining':0,'message':'公开测试通道未开放付费试穿。'}
+    if not Path(config['budget_path']).is_file():
+        return {'enabled':False,'version':config['version'],'provider':'阿里云万相','remaining':0,'message':'预算账本缺失，在线试穿已暂停。'}
+    try:
+        with closing(connect_db(config['budget_path'])) as db:
+            _, remaining = tryon_budget_state(db)
+    except HTTPException as exc:
+        return {'enabled':False,'version':config['version'],'provider':'阿里云万相','remaining':0,'message':exc.detail}
+    message = ('人物与服饰图将发送至阿里云处理。任务数据与结果链接有效期24小时；本机保存至删除，不承诺删除云端记录。'
+               if remaining else '本轮试穿额度已用完，请联系维护者确认新的次数和费用上限。')
+    return {'enabled':remaining>0,'version':config['version'],'provider':'阿里云万相 wan2.7-image','remaining':remaining,'message':message}

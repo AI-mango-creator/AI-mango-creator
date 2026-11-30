@@ -33,6 +33,7 @@ from app.models import (
     Session,
     TryonDailyQuota,
     TryonJob,
+    TryonProviderBudget,
     WardrobeItem,
 )
 from scripts.seed import seed_database
@@ -87,6 +88,7 @@ def test_init_creates_four_tables_matching_models(database):
         "sessions": Session,
         "body_profiles": BodyProfile,
         "experience_products": ExperienceProduct, "tryon_jobs": TryonJob,
+        "tryon_provider_budgets": TryonProviderBudget,
         "community_authors": CommunityAuthor, "community_posts": CommunityPost,
         "community_media": CommunityMedia, "community_likes": CommunityLike,
         "community_follows": CommunityFollow, "community_comments": CommunityComment,

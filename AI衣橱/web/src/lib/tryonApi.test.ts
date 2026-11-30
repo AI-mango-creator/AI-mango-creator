@@ -14,3 +14,11 @@ it('新试穿尝试丢回包后复用同一票，只有新建尝试才换票',as
  const fetcher=vi.fn(async(url:RequestInfo|URL,init?:RequestInit)=>{if(String(url).includes('/ticket'))return Response.json({ticket:'ticket-'+(++issued),request_id:'request-'+issued,expires_at:Date.now()/1000+900});sent.push(String((init?.body as FormData).get('ticket')));if(sent.length===1)throw Error('response lost');return Response.json(job);});
  const attempt=new TryonAttempt('p1',owner);await expect(attempt.submit(file,true,undefined,fetcher)).rejects.toThrow();await attempt.submit(file,true,undefined,fetcher);expect(issued).toBe(1);expect(sent).toEqual(['ticket-1','ticket-1']);await new TryonAttempt('p1',owner).submit(file,true,undefined,fetcher);expect(issued).toBe(2);
 });
+
+it('供应商配置不返回密钥，提交绑定当前确认版本',async()=>{
+ const {tryonConfiguration}=await import('./tryonApi');
+ const config={enabled:true,version:'aliyun.wan2.7-image.tryon-v1',provider:'阿里云万相',remaining:2,message:'照片发送阿里云处理'};
+ expect(await tryonConfiguration(undefined,async()=>Response.json(config))).toEqual(config);
+ const file=new File(['photo'],'person.jpg',{type:'image/jpeg'});
+ await createTryon('p1','t',file,true,undefined,async(_,init)=>{expect((init?.body as FormData).get('consent_version')).toBe(config.version);return Response.json(job);},owner,config.version);
+});

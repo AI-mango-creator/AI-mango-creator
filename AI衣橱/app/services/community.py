@@ -122,48 +122,52 @@ def get_post(path, owner, post_id):
 
 
 
-def _valid_jpeg(data):
+def _jpeg_end(data):
     # 验证分段长度、图像尺寸、扫描和结束标记；不引入本地图片/模型依赖。
     pos, frame, scan = 2, False, False
     while pos < len(data):
         if data[pos] != 255:
-            return False
+            return None
         while pos < len(data) and data[pos] == 255:
             pos += 1
         if pos >= len(data):
-            return False
+            return None
         marker = data[pos]
         pos += 1
         if marker == 217:
-            return frame and scan and pos == len(data)
+            return pos if frame and scan else None
         if marker in (0, 216) or pos+2 > len(data):
-            return False
+            return None
         length = int.from_bytes(data[pos:pos+2], 'big')
         end = pos+length
         if length < 2 or end > len(data):
-            return False
+            return None
         if marker in (192, 193, 194, 195, 197, 198, 199, 201, 202, 203, 205, 206, 207):
             if length < 8 or not int.from_bytes(data[pos+3:pos+5], 'big') or not int.from_bytes(data[pos+5:pos+7], 'big'):
-                return False
+                return None
             frame = True
         pos = end
         if marker == 218:
             if not frame or length < 6:
-                return False
+                return None
             scan = True
             start = pos
             while pos < len(data):
                 found = data.find(b'\xff', pos)
                 if found < 0 or found+1 >= len(data):
-                    return False
+                    return None
                 if data[found+1] == 0 or 208 <= data[found+1] <= 215:
                     pos = found+2
                     continue
                 pos = found
                 break
             if pos == start:
-                return False
-    return False
+                return None
+    return None
+
+
+def _valid_jpeg(data):
+    return _jpeg_end(data) == len(data)
 
 
 def _valid_png(data):
@@ -227,7 +231,21 @@ def _image(data):
         return 'image/png', '.png'
     if data.startswith(b'RIFF') and data[8:12] == b'WEBP' and _valid_webp(data):
         return 'image/webp', '.webp'
-    raise HTTPException(422, '社区仅支持JPG、PNG或WebP图片，请重新选择。')
+    raise HTTPException(422, '图片内容无法解析，请选择有效的JPG、PNG或WebP照片。')
+
+
+def normalize_image(data):
+    """Strip bytes after a structurally valid JPEG end; validate before use.
+
+    The original upload-size limit applies before normalization. Other formats
+    and malformed JPEG scans retain the strict validation path.
+    """
+    if 0 < len(data) <= MAX_IMAGE and data.startswith(b'\xff\xd8\xff'):
+        end = _jpeg_end(data)
+        if end is not None:
+            data = data[:end]
+    _image(data)
+    return data
 
 
 def _public_directory(path, author_id, post_id):

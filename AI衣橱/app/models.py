@@ -648,6 +648,8 @@ class TryonJob(SourcedModel):
     product_id: str = sourced('user')
     status: TryonStatus = sourced('derived', default='submitting')
     provider_task_id: str | None = sourced('derived', default=None)
+    provider_version: str = sourced('derived', default='fashn.tryon-v1.6')
+    provider_base_url: str = sourced('derived', default='')
     portrait_path: str | None = sourced('derived', default=None)
     result_path: str | None = sourced('derived', default=None)
     error_kind: str | None = sourced('derived', default=None)
@@ -664,7 +666,7 @@ class TryonView(BaseModel):
     message: str = ''
     has_result: bool = False
     latency_ms: int = 0
-    version: Literal['fashn.tryon-v1.6'] = 'fashn.tryon-v1.6'
+    version: Literal['fashn.tryon-v1.6', 'aliyun.wan2.7-image.tryon-v1'] = 'fashn.tryon-v1.6'
 
 
 class TryonTicket(BaseModel):
@@ -680,7 +682,7 @@ class ProviderTryonError(BaseModel):
 
 class ProviderTryon(BaseModel):
     id: str = Field(min_length=1, max_length=200, pattern=r'^[A-Za-z0-9_-]+$')
-    status: Literal['starting', 'in_queue', 'processing', 'completed', 'failed'] | None = None
+    status: Literal['starting', 'in_queue', 'processing', 'completed', 'failed', 'unknown'] | None = None
     output: list[str] | None = None
     error: ProviderTryonError | str | None = None
 
@@ -820,3 +822,39 @@ class PersonalCheckinView(BaseModel):
     awarded: bool
     day: str
     balance: int = Field(ge=0)
+
+
+class TryonProviderBudget(SourcedModel):
+    id: str = sourced('derived')
+    spent: int = sourced('derived', default=0, ge=0, le=3)
+    unit_fen: int = sourced('derived', default=20)
+    limit_fen: int = sourced('derived', default=300)
+
+
+class AliyunImageContent(BaseModel):
+    image: str | None = None
+    type: str | None = None
+
+
+class AliyunImageMessage(BaseModel):
+    content: list[AliyunImageContent] = Field(default_factory=list)
+
+
+class AliyunImageChoice(BaseModel):
+    message: AliyunImageMessage
+
+
+class AliyunTaskOutput(BaseModel):
+    task_id: str = Field(min_length=1, max_length=200, pattern=r'^[A-Za-z0-9_-]+$')
+    task_status: Literal['PENDING','RUNNING','SUCCEEDED','FAILED','CANCELED','UNKNOWN']
+    choices: list[AliyunImageChoice] = Field(default_factory=list)
+
+
+class AliyunUsage(BaseModel):
+    image_count: int = Field(ge=0, le=12)
+
+
+class AliyunTaskResponse(BaseModel):
+    output: AliyunTaskOutput
+    usage: AliyunUsage | None = None
+    request_id: str | None = None
