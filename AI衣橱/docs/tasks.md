@@ -18,7 +18,7 @@
 | 阶段 4 项目测试 | ✅ | T10/T11评测交付；失败与缺项保留，人工可穿率未测 |
 | 阶段 5 BUG 改进 | 🟡 | T12文档完成；T5上传已验，完整演示待T9换一套 |
 
-**当前任务：T27追加3次试穿已完成。用户已明确授权新增≤3次/≤3元；旧批次spent3保留，新固定批次初始spent0，实时接口与375px页面确认剩余3次。428pytest+84Vitest/lint/build396ms通过；本次真实生成0。见reports/t27-tryon-budget.md。T25仍待设计批准。**
+**当前任务：T17本轮同步GitHub完成代码发布并归档证据。源码快照b6b1b6c的572文件逐项核对一致，已正常前进发布7bb22abb到主页仓库AI衣橱/，无目录外改动；补充文档后574文件。428pytest+84Vitest/lint通过，134冻结项不变；密钥/运行数据/私照/求职材料排除。T25仍待设计批准。见reports/t17-sync-20261130.md。**
 
 **此前T5上传链路✅：D1真实落库门闸后，D2九张真实浏览器上传全部成功，完整单张建档5411–8880ms（n=9）。** 正式九张SQLite15→24，同draft全部重传仍24、模型调用9→9；corrections审计均落库，本批0条。T12仍🟡待T9/完整演示，T11✅；识别稳定性2/3见repeatability报告。134个旧证据/prompt/cases哈希不变。
 D2全量244 pytest + 15 Vitest、lint及构建通过；375×812下上传loading/error/成功与衣柜loading/empty已检查，无横向溢出。失败保留File/input/占位/draft_id，原地重试幂等。T9、完整录屏、人工可穿率、首次10张建档总计时与HTTP端到端P95仍未完成；本轮不改旧prompt/cases或评测证据。
@@ -469,3 +469,5 @@ make eval    # 生成 docs/reports/eval_v1.md
 | T26结案 | 2026-11-30 | 原始JPG有完整EOI但后附24字节，旧严格末尾校验拒绝；新规范化保存/发送有效JPEG且原文件哈希不变。新增回归先3failed/1passed后全绿，425 passed in4.34s+84Vitest/lint/build407ms。真实照片本地替身API202、当前8000预检后在刻意无效票据处预期422、费用账本2→2；无真实生成。375×812文件预览/短确认开关/隐私完整四段实际检查，134冻结哈希不变，截图和私照不入Git。T25仍待批准。 |
 
 | T27结案 | 2026-11-30 | 人类批准再追加3次，新增费用上限3元。AGENTS和D16.1分别独立提交；固定批次t27-20261130初始化0/3、旧t24-initial保持3/3，禁止重复初始化重发。新增测试先RED后GREEN，428 passed in4.24s+84Vitest/lint/build396ms；真实配置GET200/remaining3，375×812页面显示3次无横溢出，134冻结哈希不变。没有生成，日3次保持，备份/截图仅忽略目录。 |
+
+| T17同步20261130 | 2026-11-30 | 按人类要求发布当前Git跟踪快照，T23/T24/T26/T27实现和T25待批准设计；代码发布7bb22abb，572文件blob SHA/type/mode逐项一致，missing/mismatch/extra/outsideChanged/outsideAdded全0、递归无截断；补充记录后574。428 passed in4.29s+84Vitest/lint，密钥模式和实际密钥命中0、求职/运行路径0、134冻结项不变。正常前进main、expected_sha校验、无强推；未新发模型调用或部署/开启隧道。 |
