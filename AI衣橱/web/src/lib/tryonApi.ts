@@ -1,6 +1,14 @@
 import {deviceHeaders,getDeviceId} from './deviceId';
 export type TryonCategory='tops'|'bottoms'|'one-pieces';
-export type Product={id:string;title:string;category:TryonCategory;source_label:string};
+type CatalogOffer = {
+ url:string; group_price_fen:number; coupon_price_fen:number|null; verified_on:string; menswear:boolean;
+};
+export type Product={id:string;title:string;category:TryonCategory;source_label:string;offer?:CatalogOffer|null};
+export function catalogPrice(offer:CatalogOffer) {
+ const yuan=(fen:number)=>`¥${Number((fen/100).toFixed(2))}`;
+ const group='拼团 '+yuan(offer.group_price_fen);
+ return offer.coupon_price_fen == null ? group : group+' · 券后 '+yuan(offer.coupon_price_fen);
+}
 export type TryonStatus='submitting'|'starting'|'in_queue'|'processing'|'completed'|'failed'|'unknown'|'timed_out';
 export type Tryon={id:string;product_id:string;status:TryonStatus;message:string;has_result:boolean;latency_ms:number;version:string};
 export type Ticket={ticket:string;request_id:string;expires_at:number};

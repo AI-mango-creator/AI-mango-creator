@@ -20,6 +20,7 @@ from app.models import (
     CommunityPost,
     CommunityVote,
     DailyQuota,
+    ExperienceOfferRecord,
     ExperienceProduct,
     OutfitItem,
     OutfitSet,
@@ -88,6 +89,7 @@ def test_init_creates_four_tables_matching_models(database):
         "sessions": Session,
         "body_profiles": BodyProfile,
         "experience_products": ExperienceProduct, "tryon_jobs": TryonJob,
+        "experience_offers": ExperienceOfferRecord,
         "tryon_provider_budgets": TryonProviderBudget,
         "community_authors": CommunityAuthor, "community_posts": CommunityPost,
         "community_media": CommunityMedia, "community_likes": CommunityLike,
@@ -110,6 +112,47 @@ def test_init_creates_four_tables_matching_models(database):
             assert columns["sources"] == "TEXT"
         assert connection.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     assert (database.parent / "uploads").is_dir()
+
+
+def test_authorized_product_offer_is_returned_with_its_tryon_garment(database, tmp_path, monkeypatch):
+    from fastapi import HTTPException
+
+    from app.models import ExperienceProductView
+    from app.services import tryon
+    from scripts.import_tryon_catalog import import_catalog
+
+    photo = PROJECT_ROOT / "cases/images/cloth01.jpg"
+    manifest = tmp_path / "products.json"
+    product = {
+        "id": "catalog-test", "title": "已授权男式马甲", "photo": str(photo),
+        "source_label": "拼多多", "rights_note": "测试夹具", "category": "tops",
+    }
+    offer = {
+        "url": "https://p.pinduoduo.com/test", "group_price_fen": 21900,
+        "coupon_price_fen": 21800, "verified_on": "2026-12-02", "menswear": True,
+    }
+    manifest.write_text(json.dumps([product, {**product, "id": "old", "offer": None}]))
+    import_catalog(manifest, database, apply=True)
+    manifest.write_text(json.dumps([{**product, "offer": offer}]))
+    assert import_catalog(manifest, database, apply=True)["inserted"] == 0
+    result = {p.id: p.model_dump(mode="json") for p in tryon.products(database)}
+    assert result["catalog-test"].get("offer") == offer
+    assert result["old"].get("offer") is None
+    detail = ExperienceProductView(**tryon.product(database, product["id"]))
+    assert detail.model_dump(mode="json") == result["catalog-test"]
+    assert tryon.product_photo(database, product["id"])[0] == photo.read_bytes()
+    monkeypatch.setattr(tryon.client, "tryon_configuration", lambda: "other-provider")
+    with pytest.raises(HTTPException) as failure:
+        tryon.create(
+            database, "f31a131a-403b-41b5-b7ed-7ffa66c035ee", product["id"],
+            "", photo.read_bytes(), True,
+        )
+    assert "仅获准使用阿里云" in failure.value.detail
+    assert failure.value.status_code == 409
+    for changes in [{"url": "https://p.pinduoduo.com.evil.example/test"}, {"coupon_price_fen": 22900}]:
+        manifest.write_text(json.dumps([{**product, "offer": offer | changes}]))
+        with pytest.raises(ValueError):
+            import_catalog(manifest, database, apply=True)
 
 
 def test_seed_is_idempotent_and_preserves_all_reference_attributes(database):

@@ -8,7 +8,7 @@ from pathlib import Path
 from time import time
 
 from app.db import DB_PATH, connect_db, init_db, to_db_values
-from app.models import ExperienceProduct
+from app.models import ExperienceOfferRecord, ExperienceProduct
 from app.services.community import _image
 
 
@@ -29,7 +29,8 @@ def import_catalog(manifest, path=DB_PATH, *, apply=False):
             if item.id in ids:
                 raise ValueError('素材ID重复。')
             ids.add(item.id)
-            checked.append((item, data))
+            offer = ExperienceOfferRecord(product_id=item.id, offer=row['offer']) if row.get('offer') is not None else None
+            checked.append((item, data, offer))
         except Exception as exc:
             # CLI always exposes a readable local validation error, never input image bytes.
             raise ValueError('素材无效，请检查图片、ID、类别、来源与使用权说明。') from exc
@@ -38,13 +39,13 @@ def import_catalog(manifest, path=DB_PATH, *, apply=False):
         init_db(path)
         with closing(connect_db(path)) as db, db:
             db.execute('BEGIN IMMEDIATE')
-            for item, _ in checked:
+            for item, _, _ in checked:
                 old = db.execute('SELECT content_hash FROM experience_products WHERE id=?', (item.id,)).fetchone()
                 if old and old[0] != item.content_hash:
                     raise ValueError('相同ID已存在不同素材，禁止覆盖。')
             created = []
             try:
-                for item, data in checked:
+                for item, data, _ in checked:
                     if db.execute('SELECT 1 FROM experience_products WHERE id=?', (item.id,)).fetchone():
                         continue
                     target = path.parent/item.image_path
@@ -54,6 +55,14 @@ def import_catalog(manifest, path=DB_PATH, *, apply=False):
                     values = to_db_values(item)
                     db.execute(f"INSERT INTO experience_products ({','.join(values)}) VALUES ({','.join(':'+k for k in values)})", values)
                     inserted += 1
+                for _, _, offer in checked:
+                    if offer is not None:
+                        db.execute(
+                            'INSERT INTO experience_offers(product_id,offer,sources) VALUES(:product_id,:offer,:sources) '
+                            'ON CONFLICT(product_id) DO UPDATE SET offer=excluded.offer,sources=excluded.sources '
+                            "WHERE json_extract(excluded.offer,'$.verified_on') >= json_extract(experience_offers.offer,'$.verified_on')",
+                            to_db_values(offer),
+                        )
             except Exception:
                 for directory in created:
                     shutil.rmtree(directory)

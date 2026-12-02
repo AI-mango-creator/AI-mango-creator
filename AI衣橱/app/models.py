@@ -1,9 +1,9 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from enum import Enum
 from typing import Annotated, ClassVar, Literal, Self, get_args
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, Json, model_validator
 
 Source = Literal["user", "model", "derived"]
 Category = Literal["top", "bottom", "dress", "outer", "shoes", "accessory"]
@@ -633,11 +633,33 @@ class ExperienceProduct(SourcedModel):
     created_at: float = sourced('derived')
 
 
+class CatalogOffer(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+
+    url: str = Field(pattern=r'^https://p\.pinduoduo\.com/[A-Za-z0-9_-]+(?:\?sc=[A-Za-z0-9_-]+)?$')
+    group_price_fen: int = Field(strict=True, gt=0)
+    coupon_price_fen: int | None = Field(default=None, strict=True, ge=0)
+    verified_on: date
+    menswear: bool = False
+
+    @model_validator(mode='after')
+    def check_coupon_price(self) -> Self:
+        if self.coupon_price_fen is not None and self.coupon_price_fen > self.group_price_fen:
+            raise ValueError('券后价不能高于拼团价。')
+        return self
+
+
+class ExperienceOfferRecord(SourcedModel):
+    product_id: str = sourced('derived')
+    offer: CatalogOffer = sourced('user')
+
+
 class ExperienceProductView(BaseModel):
     id: str
     title: str
     category: TryonCategory
     source_label: str
+    offer: Json[CatalogOffer] | CatalogOffer | None = None
 
 
 class TryonJob(SourcedModel):

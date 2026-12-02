@@ -120,17 +120,55 @@ button:active:not(:disabled){transform:translateY(1px)}
 
 .hero-pill .app-icon{width:11px;height:11px}
 
-.hero-art{position:relative;flex:1;min-width:80px;height:95px;display:block;margin-left:5px}
-
-.outfit-paper{display:flex;align-items:center;justify-content:center;position:absolute;width:63px;height:88px;background:#fff6e7;border:3px solid #fff9;border-radius:5px;box-shadow:0 5px 12px #8b643329;color:#9c705d}
-
-.outfit-paper .app-icon{width:37px;height:48px}
-
-.paper-one{left:-2px;top:9px;transform:rotate(-14deg);background:#f9eed4}
-
-.paper-two{left:36px;top:-2px;transform:rotate(6deg);background:#efddd4;color:#774940}
-
-.paper-three{left:71px;top:15px;transform:rotate(15deg);background:#e8eccd;color:#6b7c57}
+.hero-art {
+  display: grid;
+  flex: 1;
+  min-width: 80px;
+  height: 98px;
+  place-items: center;
+  filter: drop-shadow(1px 5px 4px #61472440);
+}
+.hero-knit {
+  position: relative;
+  width: min(130px, 100%);
+  aspect-ratio: 1.2;
+  transform: rotate(6deg);
+  clip-path: polygon(34% 5%, 41% 2%, 45% 6%, 55% 6%, 59% 2%, 66% 5%, 80% 13%, 99% 44%, 84% 55%, 72% 40%, 74% 94%, 68% 99%, 32% 99%, 26% 94%, 28% 40%, 16% 55%, 1% 44%, 20% 13%);
+  background:
+    linear-gradient(78deg, #0002, transparent 28%, #fff3 34%, transparent 57%, #0001 72%, transparent 80%),
+    repeating-linear-gradient(90deg, transparent 0 2px, #79775e1a 2px 3px),
+    repeating-linear-gradient(#f8eed9 0 8px, #355d62 8px 12px, #f8eed9 12px 17px);
+}
+.hero-knit::before {
+  content: '';
+  position: absolute;
+  inset: -9% 36% auto;
+  height: 23%;
+  border: 4px solid #426369;
+  border-radius: 50%;
+  background: #243f45;
+}
+.hero-knit::after {
+  content: '';
+  position: absolute;
+  inset: auto 25% 0;
+  height: 6%;
+  background: repeating-linear-gradient(90deg, #35565b 0 2px, #47696c 2px 3px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hero-knit { animation: knit-float 4.5s ease-in-out infinite alternate; }
+  .hero-pill .app-icon { animation: hero-arrow 2.6s ease-in-out infinite; }
+  .hero-pill { transition: transform .16s ease-out; }
+  .ai-hero:active .hero-pill { transform: scale(.96); }
+}
+@keyframes knit-float {
+  from { transform: translateY(3px) rotate(4deg); }
+  to { transform: translateY(-3px) rotate(9deg); }
+}
+@keyframes hero-arrow {
+  0%, 65%, 100% { transform: translateX(0); }
+  33% { transform: translateX(3px); }
+}
 
 .section-heading{display:flex;align-items:center;justify-content:space-between;margin:0 3px 17px}
 
@@ -299,7 +337,7 @@ button:active:not(:disabled){transform:translateY(1px)}
 .wardrobe-card>button>span:not([data-photo-state]){font-size:9px;line-height:1.6}
 .wardrobe-card>button:last-child:not(.block){font-size:10px;padding:7px 2px;border-radius:10px;margin-top:8px;min-height:32px;background:#f6edf6;color:#a16b98}
 .wardrobe-card [data-photo-state]{font-size:9px}
-.wardrobe-actions{position:fixed;bottom:89px;left:50%;transform:translateX(-50%);width:min(100%,480px);display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:15px 18px 12px;background:#ffffffed;backdrop-filter:blur(12px);border-radius:26px 26px 0 0;border:1px solid #f7f0f7;z-index:35}
+.wardrobe-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:15px 18px 12px;background:#ffffffed;backdrop-filter:blur(12px);border-radius:26px 26px 0 0;border:1px solid #f7f0f7;z-index:35}
 .wardrobe-actions button{font-size:14px;min-height:43px}
 .wardrobe-actions svg{width:19px;height:19px}
 .outfits-intro{text-align:center;margin:10px 0 26px}
@@ -372,10 +410,27 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-off
 .bottom-nav [aria-current=page]{background:var(--accent-fill);color:var(--accent);box-shadow:inset 0 1px 0 #ffffff52}
 .bottom-nav [aria-current=page] .app-icon{filter:none}
 :is(.shell,.home-page,.my-page,.settings-page,.personal-detail,.points-page,.messages-page,.ootd-editor,.product-detail){padding-bottom:var(--content-bottom)}
-.wardrobe-page{padding-bottom:calc(var(--content-bottom) + 82px)}
+.app-frame:has(> .wardrobe-dock) {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: var(--nav-bottom);
+}
+.wardrobe-page { flex: 1; min-height: 0; padding-bottom: 20px; }
+.wardrobe-dock {
+  position: sticky;
+  bottom: var(--nav-bottom);
+  z-index: 40;
+  display: grid;
+  gap: 10px;
+  width: min(calc(100% - 32px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)), 448px);
+  margin-inline: auto;
+  pointer-events: none;
+}
+.wardrobe-dock > * { pointer-events: auto; }
+.wardrobe-dock > .bottom-nav { position: static; width: 100%; transform: none; }
 .post-detail{padding-bottom:calc(86px + var(--nav-bottom))}
 .wardrobe-actions{
-  width:min(calc(100% - 32px),448px);bottom:calc(var(--nav-bottom) + var(--nav-height) + 10px);
+  width:100%;
   min-height:66px;padding:9px;gap:8px;border-radius:28px;
 }
 .wardrobe-actions .soft-button{background:transparent;border-color:transparent}
@@ -462,6 +517,86 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-off
   .app-frame .bg-green-50{background:#203f35}
   .app-frame :is(.text-green-800,.text-green-900){color:#b8efd7}
 }
+/* The wallpaper follows the phone viewport even when a list is much taller. */
+.app-frame {
+  isolation: isolate;
+  background: transparent;
+  --wallpaper-wash: rgb(242 248 255 / 72%);
+}
+.app-frame::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  max-width: inherit;
+  margin-inline: auto;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(var(--wallpaper-wash), var(--wallpaper-wash)),
+              #316394 url('./assets/blue-frost.jpg') center / cover no-repeat;
+}
+.home-top, .my-head, .my-page, .settings-page, .product-detail,
+.personal-detail, .points-page, .messages-page, .community-page, .ootd-editor {
+  background: transparent;
+}
+.app-frame:has(> :is(.home-page, .wardrobe-page, .outfits-page, .community-page, .my-page)) {
+  --wallpaper-wash: rgb(8 37 71 / 28%);
+}
+.community-page > .community-surface, .my-page > .my-surface {
+  background: transparent;
+}
+.community-empty, .my-content-tools select, .my-content-tools .my-add {
+  background: var(--surface);
+  color: var(--ink);
+}
+.community-surface > .error-text {
+  background: var(--surface);
+  border-radius: 12px;
+  padding: 12px;
+}
+.home-intro :is(.eyebrow, .small-date), .home-summary :is(.closet-summary, .weather-mini, small),
+.home-body .section-heading, .home-body .category-tabs button, .home-feed > p,
+.wardrobe-header :is(h1, p), .wardrobe-page .wardrobe-tabs button,
+.outfits-page .outfits-intro :is(.eyebrow, h2, p), .app-frame .outfits-page > p.text-slate-600,
+.community-top :is(.eyebrow, h1), .community-grid[role=status] > p,
+.my-head :is(.my-kicker, h1, .my-stats, .my-stats span, .my-top-loading),
+.my-surface :is(.my-tabs button, .my-content-tools), .personal-grid[role=status] > p {
+  color: #fff;
+  text-shadow: 0 1px 4px #102d5080;
+}
+:is(.home-body .category-tabs, .wardrobe-tabs, .my-tabs) button[aria-pressed=true]::after { background: #fff; }
+:root {
+  --glass-fill: linear-gradient(135deg, #ffffffb3, #f3eff77a 58%, #d5cce58c);
+  --glass-edge: #ffffffad;
+  --glass-shadow: inset 0 2px 2px #ffffffab, inset 0 -2px 4px #88769f30, 0 5px 16px #64517924;
+  --glass-blur: blur(18px) saturate(1.25);
+}
+:where(.soft-button, .gradient-button, .profile-edit, .shortcut-grid button, .settings-clear) {
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+.soft-button, .gradient-button, .profile-edit, .shortcut-grid button, .settings-clear {
+  background: var(--glass-fill);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-shadow);
+  color: var(--ink);
+}
+.gradient-button { color: var(--accent); }
+.shortcut-grid button { border-radius: 24px; }
+.shortcut-grid button:nth-child(2n) .app-icon { color: var(--accent); }
+.bottom-nav [aria-current=page], .closet-subnav [aria-pressed=true] {
+  background: linear-gradient(140deg, #ffffffe0, #ead0e7db 60%, #f2e5f6cf);
+  box-shadow: inset 0 0 0 1px #ffffff9e, inset 0 2px 2px #fff9, 0 2px 8px #80628a13;
+}
+@media (prefers-color-scheme: dark) {
+  .app-frame { --wallpaper-wash: rgb(10 20 39 / 78%); }
+  :root {
+    --glass-fill: linear-gradient(135deg, #353546dd, #242534b8);
+    --glass-edge: #aaa9bc66;
+    --glass-shadow: inset 0 1px 2px #ffffff36, 0 3px 12px #1113;
+  }
+  .bottom-nav [aria-current=page], .closet-subnav [aria-pressed=true] { background: var(--accent-fill); }
+}
+
 @media(prefers-reduced-transparency:reduce),(prefers-contrast:more){
   :root{--glass-fill:var(--glass-solid);--glass-blur:none;--clear-fill:var(--clear-solid)}
   :is(.glass-surface.glass-clear,.experience-try){-webkit-backdrop-filter:none;backdrop-filter:none}

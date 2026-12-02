@@ -5,13 +5,16 @@ import {GlassButton,GlassSurface,motionScrollBehavior} from '../components/Glass
 import ExperiencePhoto from '../components/ExperiencePhoto';
 import {getDeviceId} from '../lib/deviceId';
 import {categoryNames,deleteTryon,getProduct,getTryon,recentTryons,TryonApiError,TryonAttempt} from '../lib/tryonApi';
-import {tryonConfiguration} from '../lib/tryonApi';
+import {catalogPrice,tryonConfiguration} from '../lib/tryonApi';
 import type {TryonConfiguration} from '../lib/tryonApi';
 import type {Product,Tryon} from '../lib/tryonApi';
 import {canShowResult,getTryonView} from '../lib/tryonView';
 export default function ProductDetail({productId,initialTaskId,onBack}:{productId:string;initialTaskId?:string;onBack:()=>void}){
  const [product,setProduct]=useState<Product|null>(null),[status,setStatus]=useState<'loading'|'ok'|'error'>('loading'),[error,setError]=useState(''),[revision,setRevision]=useState(0),[photo,setPhoto]=useState<File|null>(null),[preview,setPreview]=useState(''),[consent,setConsent]=useState(false),[job,setJob]=useState<Tryon|null>(null),[busy,setBusy]=useState(false),[result,setResult]=useState(true),[confirmNew,setConfirmNew]=useState(false),[renew,setRenew]=useState(false),[confirmDelete,setConfirmDelete]=useState(false);
- const [provider,setProvider]=useState<TryonConfiguration|null>(null);
+ const [configuredProvider,setProvider]=useState<TryonConfiguration|null>(null);
+ const provider = product?.offer && configuredProvider?.enabled && !configuredProvider.version.startsWith('aliyun.')
+   ? {...configuredProvider,enabled:false,message:'这件商品图仅获准使用阿里云试穿，当前服务暂不可用。'}
+   : configuredProvider;
  useEffect(()=>{const c=new AbortController();void tryonConfiguration(c.signal).then(x=>{if(!c.signal.aborted)setProvider(x);}).catch(()=>{if(!c.signal.aborted)setProvider({enabled:false,version:'',provider:'在线试穿',remaining:0,message:'试穿配置暂不可读，请重新打开页面。'});});return()=>c.abort();},[]);
  const owner=useRef(getDeviceId()),ticket=useRef<TryonAttempt|null>(null),request=useRef<AbortController|null>(null),alive=useRef(true);
  useEffect(()=>{alive.current=true;const c=new AbortController();setStatus('loading');setError('');setJob(null);
@@ -31,8 +34,12 @@ export default function ProductDetail({productId,initialTaskId,onBack}:{productI
  return <main className="product-detail"><header className="product-header"><GlassButton aria-label="返回首页" onClick={onBack}><AppIcon name="back"/></GlassButton><GlassSurface as="h1">服饰详情</GlassSurface><span/></header>
  {status==='loading'&&<section role="status" className="panel"><div className="skeleton tall"/><p>正在读取体验服饰…</p></section>}
  {status==='error'&&<section className="empty-card" role="alert"><h2>服饰暂时无法加载</h2><p>{error}</p><button className="soft-button" onClick={()=>setRevision(x=>x+1)}>重新加载</button></section>}
- {status==='ok'&&product&&<><section className="product-hero">{job&&canShowResult(job)&&result?<ExperiencePhoto kind="result" id={job.id} alt="AI试穿效果，仅供外观参考"/>:<ExperiencePhoto id={product.id} alt={product.title}/>}<span className="product-hero-tag">{job&&canShowResult(job)&&result?'AI试穿效果 · 非尺码保证':'试穿体验 · 暂无平台合作'}</span><GlassButton material="clear" shape="capsule" className="product-try-pill" disabled={working} onClick={()=>document.getElementById('tryon-controls')?.scrollIntoView({behavior:motionScrollBehavior()})}>{view?.busy?'试穿中…':'AI试穿'}</GlassButton></section>
- <section className="product-summary panel"><strong>{product.title}</strong><div><span className="post-tag">{categoryNames[product.category]}</span><span className="muted">{product.source_label}</span></div><p className="muted">体验素材，无平台合作或成交价格。</p></section>
+ {status==='ok'&&product&&<><section className="product-hero">{job&&canShowResult(job)&&result?<ExperiencePhoto kind="result" id={job.id} alt="AI试穿效果，仅供外观参考"/>:<ExperiencePhoto id={product.id} alt={product.title}/>}<span className="product-hero-tag">{job&&canShowResult(job)&&result?'AI试穿效果 · 非尺码保证':product.offer?'服饰试穿':'试穿体验 · 暂无平台合作'}</span><GlassButton material="clear" shape="capsule" className="product-try-pill" disabled={working} onClick={()=>document.getElementById('tryon-controls')?.scrollIntoView({behavior:motionScrollBehavior()})}>{view?.busy?'试穿中…':'AI试穿'}</GlassButton></section>
+ <section className="product-summary panel"><strong>{product.title}</strong><div><span className="post-tag">{categoryNames[product.category]}</span><span className="muted">{product.source_label}</span></div>{product.offer ? <>
+   <p>{catalogPrice(product.offer)}</p>
+   <small>{product.offer.verified_on} 核验，当前价格与领券条件以商品页为准。</small>
+   <p><a href={product.offer.url} target="_blank" rel="noopener noreferrer">在拼多多查看商品 ↗</a></p>
+ </> : <p className="muted">体验素材，无平台合作或成交价格。</p>}</section>
  <section id="tryon-controls" className="panel tryon-controls"><h2>试穿到我身上</h2><p role="status" className="notice-box">{provider?`${provider.provider} · 本轮剩余${provider.remaining}次。${provider.enabled?'':provider.message}`:'正在读取在线试穿配置…'}</p><p className="muted">选择本人或已获许可的清晰正面照片。AI效果仅作外观参考。</p>
  <label className="tryon-picker"><AppIcon name="camera"/><span>{photo?'更换人物照片':'选择人物照片'}</span><input aria-label="试穿人物照片" type="file" accept="image/jpeg,image/png,image/webp" disabled={working} onChange={e=>{const f=e.target.files?.[0];if(!f)return;if(!['image/jpeg','image/png','image/webp'].includes(f.type)||f.size===0||f.size>10*1024*1024){setError('请选择10MB以内的JPG/PNG/WebP照片。');return;}setPhoto(f);setConsent(false);ticket.current=null;setRenew(false);setError('');}}/></label>
  {preview&&<img className="person-preview" src={preview} alt="已选人物照片，仅当前设备可见"/>}

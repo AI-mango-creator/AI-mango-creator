@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 import { confirmWardrobeItem, createPhotoDraft, deleteWardrobeItem, hasUploadPlaceholder, loadWardrobe, mergeWardrobeItems,
   saveWardrobeItem, submitPhotoDraft } from "../lib/api";
 import type { Category, PhotoDraft, WardrobeItem, WardrobePatch } from "../lib/api";
@@ -14,7 +14,7 @@ type Draft = { sub: string; colors: string; material: string; pattern: string; g
 const inputClass = "mt-1 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-base";
 const buttonClass = "rounded-xl bg-slate-800 px-4 py-3 text-sm text-white disabled:opacity-50";
 
-export default function Wardrobe({ onAI, initialUpload = false }: { onAI?: () => void; initialUpload?: boolean }) {
+export default function Wardrobe({ onAI, initialUpload = false, bottomNav }: { onAI?: () => void; initialUpload?: boolean; bottomNav: ReactNode }) {
   const [showUpload, setShowUpload] = useState(initialUpload);
   const [items, setItems] = useState<WardrobeItem[]>([]);
   const [status, setStatus] = useState<"loading" | "error" | "ok">("loading");
@@ -156,7 +156,7 @@ export default function Wardrobe({ onAI, initialUpload = false }: { onAI?: () =>
     } finally { setDeleting(false); }
   }
 
-  return (
+  return <>
     <main className="shell wardrobe-page">
       <header className="wardrobe-header"><div><h1>我的衣橱<span>（{status === 'ok' ? items.length : '—'}件）</span></h1><p>让每件衣服，都找到自己的位置</p></div><GlassButton aria-label="添加衣物" className="round-icon" onClick={() => setShowUpload(x => !x)}><AppIcon name="upload" /></GlassButton></header>
       {pendingDelete && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/30 p-6">
@@ -289,7 +289,16 @@ export default function Wardrobe({ onAI, initialUpload = false }: { onAI?: () =>
           </article>)}
         </section>
       </>}
-      <GlassSurface className="wardrobe-actions" role="group" aria-label="衣橱操作"><button className="soft-button" disabled={busy} onClick={() => { setShowUpload(true); window.scrollTo({ top: 0, behavior: motionScrollBehavior() }); }}><AppIcon name="upload" />导入衣橱</button><button className="gradient-button" disabled={busy} onClick={onAI}><AppIcon name="spark" />AI搭配</button></GlassSurface>
     </main>
-  );
+    <footer className="wardrobe-dock">
+      <GlassSurface className="wardrobe-actions" role="group" aria-label="衣橱操作">
+        <button className="soft-button" disabled={busy} onClick={() => {
+          setShowUpload(true);
+          window.scrollTo({ top: 0, behavior: motionScrollBehavior() });
+        }}><AppIcon name="upload" />导入衣橱</button>
+        <button className="gradient-button" disabled={busy} onClick={onAI}><AppIcon name="spark" />AI搭配</button>
+      </GlassSurface>
+      {bottomNav}
+    </footer>
+  </>;
 }

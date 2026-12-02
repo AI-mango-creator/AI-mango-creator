@@ -37,12 +37,15 @@ def _view(row):
 
 def products(path):
     with closing(connect_db(path)) as db:
-        return [ExperienceProductView(**dict(r)) for r in db.execute('SELECT id,title,category,source_label FROM experience_products ORDER BY created_at DESC,id')]
+        rows = db.execute('SELECT p.id,p.title,p.category,p.source_label,o.offer FROM experience_products p '
+                          'LEFT JOIN experience_offers o ON o.product_id=p.id ORDER BY p.created_at DESC,p.id')
+        return [ExperienceProductView(**dict(r)) for r in rows]
 
 
 def product(path, product_id):
     with closing(connect_db(path)) as db:
-        row = db.execute('SELECT * FROM experience_products WHERE id=?', (product_id,)).fetchone()
+        row = db.execute('SELECT p.*,o.offer FROM experience_products p LEFT JOIN experience_offers o '
+                         'ON o.product_id=p.id WHERE p.id=?', (product_id,)).fetchone()
         if row is None:
             raise HTTPException(404, '这件体验服饰不存在。')
         return dict(row)
@@ -93,6 +96,8 @@ def create(path, owner, product_id, token, photo, consent, consent_version=None)
     except LLMError:
         raise HTTPException(503, '试穿服务暂未启用，请联系维护者或稍后再试。') from None
     aliyun = isinstance(config, dict)
+    if item.get('offer') and not aliyun:
+        raise HTTPException(409, '这件商品图仅获准使用阿里云试穿，请稍后再试。')
     expected_version = config['version'] if aliyun else 'fashn.tryon-v1.6'
     if consent_version is not None and consent_version != expected_version:
         raise HTTPException(409, '试穿提供方已变化，请重新确认照片处理说明。')

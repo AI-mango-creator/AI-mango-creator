@@ -31,9 +31,10 @@ export default function App() {
     try { setSelection({ temperature: forecastTemperature(weather.forecast, weather.date), city: city.name, date: weather.date }); navigate('outfits', false, true); }
     catch (e) { setWeather({ ...weather, status: 'error', error: e instanceof Error ? e.message : '请刷新天气。' }); }
   }
+  const bottomNav = <BottomNav page={page} onNavigate={navigate} />;
   return <div className="app-frame" data-weather-temperature={selection?.temperature} data-upload-entry={uploadEntry}>
     {(page === 'wardrobe' || page === 'outfits') && <nav className="closet-subnav" aria-label="衣橱与搭配"><button aria-pressed={page==='wardrobe'} onClick={()=>navigate('wardrobe')}>我的衣橱</button><button aria-pressed={page==='outfits'} onClick={()=>navigate('outfits')}>AI搭配</button></nav>}
-    {page === 'my' ? <My onArchive={()=>navigate('profile')} /> : page === 'community' ? <Community /> : page === 'home' ? <Home weather={weather} onNavigate={navigate} /> : page === 'weather' ? <Weather state={weather} onCity={setCity} onDate={date => setWeather(x => ({ ...x, date }))} onRefresh={() => setRevision(x => x + 1)} onUse={useWeather} onManual={() => { setSelection(null); navigate('outfits'); }} onBack={() => navigate('home')} /> : page === 'wardrobe' ? <Wardrobe initialUpload={uploadEntry} onAI={() => { setSelection(null); navigate('outfits'); }} /> : page === 'outfits' ? <Outfits initialWeather={selection} onBack={() => navigate('wardrobe')} /> : <Profile onBack={() => navigate('my')} />}
-    <BottomNav page={page} onNavigate={next => { if (next === 'outfits') setSelection(null); navigate(next); }} />
+    {page === 'my' ? <My onArchive={()=>navigate('profile')} /> : page === 'community' ? <Community /> : page === 'home' ? <Home weather={weather} onNavigate={navigate} /> : page === 'weather' ? <Weather state={weather} onCity={setCity} onDate={date => setWeather(x => ({ ...x, date }))} onRefresh={() => setRevision(x => x + 1)} onUse={useWeather} onManual={() => { setSelection(null); navigate('outfits'); }} onBack={() => navigate('home')} /> : page === 'wardrobe' ? <Wardrobe initialUpload={uploadEntry} onAI={() => navigate('outfits')} bottomNav={bottomNav} /> : page === 'outfits' ? <Outfits initialWeather={selection} onBack={() => navigate('wardrobe')} /> : <Profile onBack={() => navigate('my')} />}
+    {page !== 'wardrobe' && bottomNav}
   </div>;
 }
