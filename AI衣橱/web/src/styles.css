@@ -608,3 +608,8 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-off
   *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
   button:active:not(:disabled){transform:none!important}
 }
+
+/* Product metadata and custom accessible photo picker. */
+.experience-copy .catalog-price{font-size:18px;font-weight:700;line-height:1.45;margin:10px 0;color:#9f397e}
+.product-summary .catalog-price{font-size:24px;font-weight:700;line-height:1.4;color:#9f397e}
+.product-style{margin-left:6px}.tryon-picker{position:relative;cursor:pointer}.tryon-picker .visually-hidden-file{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;opacity:0}.tryon-picker:focus-within{outline:2px solid #a1478c;outline-offset:3px}

@@ -64,6 +64,14 @@ export default function Wardrobe({ onAI, initialUpload = false, bottomNav }: { o
     if (highlightTimer.current !== null) window.clearTimeout(highlightTimer.current);
   }, []);
 
+  function choosePhoto() {
+    if (busy) return;
+    setShowUpload(true);
+    window.scrollTo({ top: 0, behavior: motionScrollBehavior() });
+    // Keep this synchronous with the tap so mobile browsers allow the file picker.
+    photoInput.current?.click();
+  }
+
   async function upload(draft: PhotoDraft) {
     if (busy) return;
     setNotice("");
@@ -158,7 +166,7 @@ export default function Wardrobe({ onAI, initialUpload = false, bottomNav }: { o
 
   return <>
     <main className="shell wardrobe-page">
-      <header className="wardrobe-header"><div><h1>我的衣橱<span>（{status === 'ok' ? items.length : '—'}件）</span></h1><p>让每件衣服，都找到自己的位置</p></div><GlassButton aria-label="添加衣物" className="round-icon" onClick={() => setShowUpload(x => !x)}><AppIcon name="upload" /></GlassButton></header>
+      <header className="wardrobe-header"><div><h1>我的衣橱<span>（{status === 'ok' ? items.length : '—'}件）</span></h1><p>让每件衣服，都找到自己的位置</p></div><GlassButton aria-label="添加衣物" className="round-icon" disabled={busy} onClick={choosePhoto}><AppIcon name="upload" /></GlassButton></header>
       {pendingDelete && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/30 p-6">
         <section role="alertdialog" aria-modal="true" aria-label="删除单品确认" className="panel w-full min-w-0 max-w-[420px]">
           <h2 className="text-lg font-semibold">删除{pendingDelete.sub || "这件单品"}？</h2>
@@ -185,7 +193,9 @@ export default function Wardrobe({ onAI, initialUpload = false, bottomNav }: { o
           <input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" disabled={busy}
             className="mt-2 block w-full min-w-0 max-w-full text-sm" onChange={(event) => {
               const file = event.target.files?.[0];
-              if (file) void upload(createPhotoDraft(file));
+              // File is retained in the draft; clearing permits selecting the same image after failure.
+              event.currentTarget.value = "";
+              if (file && !busy) void upload(createPhotoDraft(file));
             }} />
         </label>
         {hasUploadPlaceholder(photoDraft) && photoDraft && <div data-upload-placeholder data-draft-id={photoDraft.id}
@@ -292,10 +302,7 @@ export default function Wardrobe({ onAI, initialUpload = false, bottomNav }: { o
     </main>
     <footer className="wardrobe-dock">
       <GlassSurface className="wardrobe-actions" role="group" aria-label="衣橱操作">
-        <button className="soft-button" disabled={busy} onClick={() => {
-          setShowUpload(true);
-          window.scrollTo({ top: 0, behavior: motionScrollBehavior() });
-        }}><AppIcon name="upload" />导入衣橱</button>
+        <button className="soft-button" disabled={busy} onClick={choosePhoto}><AppIcon name="upload" />导入衣橱</button>
         <button className="gradient-button" disabled={busy} onClick={onAI}><AppIcon name="spark" />AI搭配</button>
       </GlassSurface>
       {bottomNav}

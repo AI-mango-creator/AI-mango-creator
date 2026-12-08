@@ -455,11 +455,26 @@ class WeatherDay(BaseModel):
         return self
 
 
+class WeatherCoordinates(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False, extra='forbid', strict=True)
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+
+
+class WeatherCurrent(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+    temp_c: float = Field(ge=-100, le=70)
+    valid_at: datetime
+    weather_code: int
+    weather_text: str
+
+
 class WeatherForecast(BaseModel):
     provider: Literal['Open-Meteo'] = 'Open-Meteo'
     timezone: str
     fetched_at: datetime
     days: list[WeatherDay] = Field(min_length=7, max_length=7)
+    current: WeatherCurrent | None = None
 
 
 CommunityKind = Literal['photo', 'outfit', 'poll', 'buy']
@@ -655,6 +670,7 @@ class ExperienceOfferRecord(SourcedModel):
 
 
 class ExperienceProductView(BaseModel):
+    price_status: Literal["live", "unavailable"] | None = None
     id: str
     title: str
     category: TryonCategory

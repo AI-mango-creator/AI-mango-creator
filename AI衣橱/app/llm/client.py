@@ -45,9 +45,13 @@ def request_context(*, case_id: str, prompt_version: str):
 
 
 def _configuration() -> tuple[str, str, str]:
+    names = ("DASHSCOPE_API_KEY", "DASHSCOPE_BASE_URL", "DASHSCOPE_MODEL")
     values = {}
     try:
-        lines = ENV_PATH.read_text(encoding="utf-8").splitlines() if ENV_PATH.exists() else []
+        # systemd loads its private EnvironmentFile before dropping to the service user.
+        # A complete process environment must not depend on reopening that root-owned file.
+        needs_file = any(name not in os.environ for name in names)
+        lines = ENV_PATH.read_text(encoding="utf-8").splitlines() if needs_file and ENV_PATH.exists() else []
         for line in lines:
             tokens = shlex.split(line, comments=True)
             if tokens and tokens[0] == "export":
@@ -57,7 +61,6 @@ def _configuration() -> tuple[str, str, str]:
                 values[name] = value
     except (OSError, ValueError):
         raise LLMError("MODEL_CONFIG", "无法读取 .env，请检查文件权限与引号。") from None
-    names = ("DASHSCOPE_API_KEY", "DASHSCOPE_BASE_URL", "DASHSCOPE_MODEL")
     result = tuple(os.environ.get(name, values.get(name, "")).strip() for name in names)
     for name, value in zip(names, result):
         if not value or value.startswith(("your-", "<")):

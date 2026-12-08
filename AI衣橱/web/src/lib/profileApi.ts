@@ -1,3 +1,4 @@
+import {assertIdentity,identityVersion} from './deviceId';
 import { bodyShapes } from '../components/BodyShapeGuide';
 import type { BodyShape } from '../components/BodyShapeGuide';
 import { deviceHeaders, getDeviceId } from './deviceId';
@@ -19,13 +20,16 @@ export function parseProfileDraft(draft: { height: string; weight: string; shape
 
 async function profileRequest(options: RequestInit, fetcher: typeof fetch, owner: string): Promise<OwnedProfile> {
   if (getDeviceId() !== owner) throw new Error('设备标识已变化，请重新加载资料后保存。');
+  const expectedVersion=identityVersion();
   const timeout = AbortSignal.timeout(10000);
   let response: Response;
   try { response = await fetcher('/api/profile', { ...options, headers: deviceHeaders(options.headers), signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout }); }
   catch { throw new Error('身材资料连接失败，请重试。'); }
+  assertIdentity(response,expectedVersion);
   let data;
   try { data = await response.json(); } catch { throw new Error('资料响应格式有误，请重试。'); }
   if (getDeviceId() !== owner) throw new Error('设备标识已变化，请重新加载资料。');
+  assertIdentity(response,expectedVersion);
   if (!data || typeof data !== 'object') throw new Error('资料响应字段有误，请重试。');
   if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : '资料保存失败，请重试。');
   if (data.owner_id !== owner) throw new Error('资料归属不一致，请重新加载。');

@@ -1,3 +1,4 @@
+import {assertIdentity,identityVersion} from './deviceId';
 import { deviceHeaders, getDeviceId } from './deviceId';
 export type CommunityTab = 'following'|'all'|'outfits'|'votes';
 export type PostKind = 'photo'|'outfit'|'poll'|'buy';
@@ -10,13 +11,15 @@ export type PhotoState = {status:'loading'|'ready'|'error';url:string};
 export const postKindLabels:Record<PostKind,string> = {photo:'穿搭分享',outfit:'搭配分享',poll:'穿搭投票',buy:'买不买'};
 const base='/api/community';
 async function request(path:string, init:RequestInit={}, signal?:AbortSignal, fetcher:typeof fetch=fetch, blob=false):Promise<unknown>{
-  const owner=getDeviceId();const timeout=AbortSignal.timeout(init.method==='POST'?45000:12000);
+  const expectedVersion=identityVersion();const owner=getDeviceId();const timeout=AbortSignal.timeout(init.method==='POST'?45000:12000);
   let response:Response;
   try{response=await fetcher(base+path,{...init,headers:deviceHeaders(init.headers),signal:signal?AbortSignal.any([signal,timeout]):timeout});}
   catch(error){if(signal?.aborted)throw error;throw new Error('连接失败，请检查网络后重试，当前输入仍保留。');}
+  assertIdentity(response,expectedVersion);
   if(getDeviceId()!==owner)throw new Error('设备标识已变化，请重新打开社区。');
   if(response.status===204)return null;
   let data:unknown;try{data=response.ok&&blob?await response.blob():await response.json();}catch{throw new Error('社区响应格式有误，请重试。');}
+  assertIdentity(response,expectedVersion);
   if(!response.ok){const detail=record(data)&&typeof data.detail==='string'?data.detail:'';throw new Error(/[\u4e00-\u9fff]/.test(detail)?detail:'请求失败，请稍后重试。');}return data;
 }
 const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object';

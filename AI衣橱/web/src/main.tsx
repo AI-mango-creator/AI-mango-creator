@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles.css";
 
-const App = lazy(() => import("./App"));
+const App = lazy(() => import("./AuthGate"));
 
 class StartupBoundary extends Component<
   { children: ReactNode },

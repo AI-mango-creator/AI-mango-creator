@@ -80,3 +80,41 @@ def test_upstream_has_total_deadline(monkeypatch):
     with pytest.raises(HTTPException) as exc:
         forecast(0, 0, transport=httpx2.MockTransport(slow))
     assert exc.value.status_code == 504
+
+
+def test_forecast_keeps_current_temperature_separate_from_daily_minimum():
+    def handle(request):
+        assert request.url.params['current'] == 'temperature_2m,weather_code'
+        return httpx2.Response(200, json=payload() | {'current': {
+            'time': datetime.now(UTC).replace(tzinfo=None).isoformat(timespec='minutes'),
+            'temperature_2m': 19.5, 'weather_code': 61,
+        }})
+
+    result = forecast(0, 0, transport=httpx2.MockTransport(handle))
+    assert result.current is not None
+    assert result.current.temp_c == 19.5
+    assert result.current.weather_text == '小雨'
+    assert result.current.valid_at.tzinfo is not None
+    assert result.days[0].temp_min_c == 12.4
+
+
+@pytest.mark.parametrize('current', [
+    None, {},
+    {'time': datetime.now(UTC).isoformat(), 'temperature_2m': 19.5, 'weather_code': 999},
+    {'time': datetime.now(UTC).isoformat(), 'temperature_2m': None, 'weather_code': 61},
+    {'time': '2020-01-01T10:15', 'temperature_2m': 19.5, 'weather_code': 61},
+])
+def test_unusable_current_preserves_valid_daily_forecast(current):
+    transport = httpx2.MockTransport(lambda _: httpx2.Response(200, json=payload() | {'current': current}))
+    result = forecast(0, 0, transport=transport)
+    assert result.current is None
+    assert len(result.days) == 7
+
+
+def test_provider_request_log_does_not_record_coordinates(caplog):
+    import logging
+
+    with caplog.at_level(logging.INFO, logger='httpx2'):
+        forecast(22.55, -114.12, transport=httpx2.MockTransport(lambda _: httpx2.Response(200, json=payload())))
+    assert '22.55' not in caplog.text
+    assert '-114.12' not in caplog.text

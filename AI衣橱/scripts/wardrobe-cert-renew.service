@@ -1,0 +1,10 @@
+[Unit]
+Description=Renew Wardrobe Copilot IP certificate
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/wardrobe-tools/certbot/bin/certbot renew --quiet --deploy-hook "systemctl restart wardrobe.service"
+TimeoutStartSec=600
+UMask=0077

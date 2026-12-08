@@ -5,7 +5,7 @@ import {GlassButton,GlassSurface,motionScrollBehavior} from '../components/Glass
 import ExperiencePhoto from '../components/ExperiencePhoto';
 import {getDeviceId} from '../lib/deviceId';
 import {categoryNames,deleteTryon,getProduct,getTryon,recentTryons,TryonApiError,TryonAttempt} from '../lib/tryonApi';
-import {catalogPrice,tryonConfiguration} from '../lib/tryonApi';
+import {productPrice,productStyle,tryonConfiguration} from '../lib/tryonApi';
 import type {TryonConfiguration} from '../lib/tryonApi';
 import type {Product,Tryon} from '../lib/tryonApi';
 import {canShowResult,getTryonView} from '../lib/tryonView';
@@ -16,6 +16,7 @@ export default function ProductDetail({productId,initialTaskId,onBack}:{productI
    ? {...configuredProvider,enabled:false,message:'这件商品图仅获准使用阿里云试穿，当前服务暂不可用。'}
    : configuredProvider;
  useEffect(()=>{const c=new AbortController();void tryonConfiguration(c.signal).then(x=>{if(!c.signal.aborted)setProvider(x);}).catch(()=>{if(!c.signal.aborted)setProvider({enabled:false,version:'',provider:'在线试穿',remaining:0,message:'试穿配置暂不可读，请重新打开页面。'});});return()=>c.abort();},[]);
+ useEffect(()=>{if(typeof window==='undefined')return;const c=new AbortController();async function update(){if(document.hidden)return;try{const next=await getProduct(productId,c.signal);if(!c.signal.aborted)setProduct(next);}catch{if(!c.signal.aborted)setProduct(old=>old?{...old,price_status:'unavailable'}:old);}}const timer=setInterval(()=>void update(),60000);window.addEventListener('focus',update);return()=>{c.abort();clearInterval(timer);window.removeEventListener('focus',update);};},[productId]);
  const owner=useRef(getDeviceId()),ticket=useRef<TryonAttempt|null>(null),request=useRef<AbortController|null>(null),alive=useRef(true);
  useEffect(()=>{alive.current=true;const c=new AbortController();setStatus('loading');setError('');setJob(null);
  const selected=initialTaskId?getHistoricalTryon(initialTaskId,c.signal).then(x=>{if(x.product_id!==productId)throw new Error('这条历史记录与服饰不匹配，请返回重新打开。');return x;}):recentTryons(productId,c.signal).then(x=>x[0]??null);
@@ -34,14 +35,13 @@ export default function ProductDetail({productId,initialTaskId,onBack}:{productI
  return <main className="product-detail"><header className="product-header"><GlassButton aria-label="返回首页" onClick={onBack}><AppIcon name="back"/></GlassButton><GlassSurface as="h1">服饰详情</GlassSurface><span/></header>
  {status==='loading'&&<section role="status" className="panel"><div className="skeleton tall"/><p>正在读取体验服饰…</p></section>}
  {status==='error'&&<section className="empty-card" role="alert"><h2>服饰暂时无法加载</h2><p>{error}</p><button className="soft-button" onClick={()=>setRevision(x=>x+1)}>重新加载</button></section>}
- {status==='ok'&&product&&<><section className="product-hero">{job&&canShowResult(job)&&result?<ExperiencePhoto kind="result" id={job.id} alt="AI试穿效果，仅供外观参考"/>:<ExperiencePhoto id={product.id} alt={product.title}/>}<span className="product-hero-tag">{job&&canShowResult(job)&&result?'AI试穿效果 · 非尺码保证':product.offer?'服饰试穿':'试穿体验 · 暂无平台合作'}</span><GlassButton material="clear" shape="capsule" className="product-try-pill" disabled={working} onClick={()=>document.getElementById('tryon-controls')?.scrollIntoView({behavior:motionScrollBehavior()})}>{view?.busy?'试穿中…':'AI试穿'}</GlassButton></section>
- <section className="product-summary panel"><strong>{product.title}</strong><div><span className="post-tag">{categoryNames[product.category]}</span><span className="muted">{product.source_label}</span></div>{product.offer ? <>
-   <p>{catalogPrice(product.offer)}</p>
-   <small>{product.offer.verified_on} 核验，当前价格与领券条件以商品页为准。</small>
+ {status==='ok'&&product&&<><section className="product-hero">{job&&canShowResult(job)&&result?<ExperiencePhoto kind="result" id={job.id} alt="AI试穿效果，仅供外观参考"/>:<ExperiencePhoto id={product.id} alt={product.title}/>}<GlassButton material="clear" shape="capsule" className="product-try-pill" disabled={working} onClick={()=>document.getElementById('tryon-controls')?.scrollIntoView({behavior:motionScrollBehavior()})}>{view?.busy?'试穿中…':'AI试穿'}</GlassButton></section>
+ <section className="product-summary panel"><strong>{product.title}</strong><div><span className="post-tag">{categoryNames[product.category]}</span><span className="post-tag product-style">{productStyle(product)}</span><span className="muted">{product.source_label}</span></div>{product.offer ? <>
+   <p className="catalog-price">{productPrice(product)}</p>
    <p><a href={product.offer.url} target="_blank" rel="noopener noreferrer">在拼多多查看商品 ↗</a></p>
  </> : <p className="muted">体验素材，无平台合作或成交价格。</p>}</section>
- <section id="tryon-controls" className="panel tryon-controls"><h2>试穿到我身上</h2><p role="status" className="notice-box">{provider?`${provider.provider} · 本轮剩余${provider.remaining}次。${provider.enabled?'':provider.message}`:'正在读取在线试穿配置…'}</p><p className="muted">选择本人或已获许可的清晰正面照片。AI效果仅作外观参考。</p>
- <label className="tryon-picker"><AppIcon name="camera"/><span>{photo?'更换人物照片':'选择人物照片'}</span><input aria-label="试穿人物照片" type="file" accept="image/jpeg,image/png,image/webp" disabled={working} onChange={e=>{const f=e.target.files?.[0];if(!f)return;if(!['image/jpeg','image/png','image/webp'].includes(f.type)||f.size===0||f.size>10*1024*1024){setError('请选择10MB以内的JPG/PNG/WebP照片。');return;}setPhoto(f);setConsent(false);ticket.current=null;setRenew(false);setError('');}}/></label>
+ <section id="tryon-controls" className="panel tryon-controls"><h2>试穿到我身上</h2>{provider&&!provider.enabled&&<p className="muted" role="status">暂时无法创建新试穿</p>}<p className="muted">选择本人或已获许可的清晰正面照片。AI效果仅作外观参考。</p>
+ <label className="tryon-picker"><AppIcon name="camera"/><span>{photo?'更换人物照片':'选择人物照片'}</span><input className="visually-hidden-file" aria-label="试穿人物照片" type="file" accept="image/jpeg,image/png,image/webp" disabled={working} onChange={e=>{const f=e.target.files?.[0];if(!f)return;if(!['image/jpeg','image/png','image/webp'].includes(f.type)||f.size===0||f.size>10*1024*1024){setError('请选择10MB以内的JPG/PNG/WebP照片。');return;}setPhoto(f);setConsent(false);ticket.current=null;setRenew(false);setError('');}}/></label>
  {preview&&<img className="person-preview" src={preview} alt="已选人物照片，仅当前设备可见"/>}
  <label className="tryon-consent"><input type="checkbox" checked={consent} disabled={working||!provider?.enabled} onChange={e=>setConsent(e.target.checked)}/><span>同意试穿照片处理</span></label>
  {job&&<div className="tryon-status" role="status"><strong>{view?.label}</strong><span>{view?.progress}</span><p>{job.message}</p><small>试穿效果不构成尺码或合身保证。</small></div>}

@@ -1,0 +1,11 @@
+[Unit]
+Description=Check Wardrobe Copilot certificate renewal twice daily
+
+[Timer]
+OnCalendar=*-*-* 03,15:00:00 Asia/Shanghai
+RandomizedDelaySec=1800
+Persistent=true
+Unit=wardrobe-cert-renew.service
+
+[Install]
+WantedBy=timers.target

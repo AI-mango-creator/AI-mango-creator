@@ -2,6 +2,7 @@ import json
 import os
 import sqlite3
 from contextlib import closing, contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 
 from app.models import SourcedModel
@@ -9,6 +10,8 @@ from app.models import SourcedModel
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DB_PATH = Path(os.getenv("APP_DATA_DIR", PROJECT_ROOT / "data")) / "app.db"
 MIGRATION_PATH = Path(__file__).resolve().parent / "migrations" / "001_init.sql"
+held_owner_lock = ContextVar('held_owner_lock', default=None)
+owner_access_check = ContextVar('owner_access_check', default=None)
 
 
 def connect_db(db_path: Path = DB_PATH) -> sqlite3.Connection:
@@ -109,6 +112,7 @@ def expire_quotas(db_path: Path, *, now=None) -> int:
         old += connection.execute('DELETE FROM tryon_daily_quotas WHERE day < ?', (day,)).rowcount
         old += connection.execute('DELETE FROM point_daily_claims WHERE day < ?', (day,)).rowcount
         old += connection.execute("DELETE FROM personal_write_receipts WHERE day < ? AND purpose<>'clear'", (day,)).rowcount
+        old += connection.execute('DELETE FROM auth_device_quotas WHERE day < ?', (day,)).rowcount
         return old
 
 
@@ -139,6 +143,9 @@ def reserve_quota(db_path: Path, owner_id: str, ability: str, *, now=None) -> No
             f"UPDATE daily_quotas SET {ability}={ability}+1 WHERE owner_hash=? AND day=? AND {ability}<?",
             (key, day, maximum),
         ).rowcount
+        if accepted:
+            from app.services.auth_quota import reserve
+            reserve(connection, day, ability)
     if not accepted:
         raise HTTPException(429, f"今日{label}已达{maximum}次上限，请明天再试。",
                             headers={"Retry-After": str(max(1, int((next_day-current).total_seconds())))})
@@ -152,8 +159,15 @@ def owner_lock(db_path: Path, owner_id: str):
     directory.mkdir(parents=True, exist_ok=True)
     # 固定64桶，不永久保留可关联单个设备的hash文件，也不因任意UUID请求无限增inode。
     bucket = int(quota_key(db_path, owner_id)[:8], 16) % 64
+    if held_owner_lock.get() == (str(Path(db_path).resolve()), bucket):
+        if owner_access_check.get():
+            owner_access_check.get()()
+        yield
+        return
     with (directory / f"{bucket:02}.lock").open("a+b") as stream:
         fcntl.flock(stream, fcntl.LOCK_EX)
+        if owner_access_check.get():
+            owner_access_check.get()()
         yield
 
 
@@ -243,6 +257,8 @@ def reserve_tryon(db_path, owner_id, product_id, ticket, digest, *, now=None, pr
             raise HTTPException(410, '此试穿已删除，请重新确认后创建新任务。')
         if quota['tryon'] >= 3:
             raise HTTPException(429, '今日试穿已达3次上限，请明天再试。')
+        from app.services.auth_quota import reserve
+        reserve(db, day, 'tryon')
         if os.getenv('APP_SHARE_MODE') == '1' and db.execute('SELECT coalesce(sum(tryon),0) FROM tryon_daily_quotas WHERE day=?', (day,)).fetchone()[0] >= 10:
             raise HTTPException(429, '测试服务今日试穿总额度已用完，请明天再试。')
         if aliyun:

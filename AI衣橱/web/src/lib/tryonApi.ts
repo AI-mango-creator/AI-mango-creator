@@ -1,9 +1,10 @@
+import {assertIdentity,identityVersion} from './deviceId';
 import {deviceHeaders,getDeviceId} from './deviceId';
 export type TryonCategory='tops'|'bottoms'|'one-pieces';
 type CatalogOffer = {
  url:string; group_price_fen:number; coupon_price_fen:number|null; verified_on:string; menswear:boolean;
 };
-export type Product={id:string;title:string;category:TryonCategory;source_label:string;offer?:CatalogOffer|null};
+export type Product={id:string;title:string;category:TryonCategory;source_label:string;price_status?:'live'|'unavailable'|null;offer?:CatalogOffer|null};
 export function catalogPrice(offer:CatalogOffer) {
  const yuan=(fen:number)=>`¥${Number((fen/100).toFixed(2))}`;
  const group='拼团 '+yuan(offer.group_price_fen);
@@ -17,10 +18,13 @@ export class TryonApiError extends Error{constructor(message:string,public statu
 const obj=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==='object';
 export const categoryNames:Record<TryonCategory,string>={tops:'上装',bottoms:'下装','one-pieces':'裙装'};
 async function request(path:string,init:RequestInit={},signal?:AbortSignal,fetcher:typeof fetch=fetch,blob=false,expectedOwner=getDeviceId()):Promise<unknown>{
+ const expectedVersion=identityVersion();
  if(getDeviceId()!==expectedOwner)throw new Error('设备已变化，请重新打开试穿。');
  let r:Response;try{r=await fetcher('/api'+path,{...init,headers:deviceHeaders(init.headers),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(25000)]):AbortSignal.timeout(25000)});}catch(e){if(signal?.aborted)throw e;throw new Error('连接中断，当前照片仍保留。提交可能已被接收，请先查询任务，不要重复生成。');}
+ assertIdentity(r,expectedVersion);
  let value:unknown;try{value=r.status===204?null:r.ok&&blob?await r.blob():await r.json();}catch{throw new Error('试穿响应格式有误，请重新查询任务。');}
  if(getDeviceId()!==expectedOwner)throw new Error('设备已变化，请重新打开试穿。');
+ assertIdentity(r,expectedVersion);
  if(!r.ok){const message=obj(value)&&typeof value.detail==='string'&&/[\u4e00-\u9fff]/.test(value.detail)?value.detail:'试穿暂不可用，请稍后重试。';throw new TryonApiError(message,r.status);}return value;
 }
 function product(x:unknown):Product{if(!obj(x)||typeof x.id!=='string'||typeof x.title!=='string'||typeof x.source_label!=='string'||!Object.hasOwn(categoryNames,String(x.category)))throw new Error('体验服饰信息无效，请重载。');return x as Product;}
@@ -57,4 +61,13 @@ export async function tryonConfiguration(signal?:AbortSignal,fetcher:typeof fetc
  const x=await request('/tryons/config',{},signal,fetcher);
  if(!obj(x)||typeof x.enabled!=='boolean'||typeof x.version!=='string'||typeof x.provider!=='string'||typeof x.message!=='string'||typeof x.remaining!=='number'||!Number.isInteger(x.remaining)||x.remaining<0||x.remaining>3)throw new Error('试穿配置有误，请刷新页面。');
  return {enabled:x.enabled,version:x.version,provider:x.provider,remaining:x.remaining,message:x.message};
+}
+
+export function productPrice(product:Product){return product.price_status==='unavailable'?'价格暂不可用':product.offer?catalogPrice(product.offer):'';}
+export function productStyle(product:Product){
+ const title=product.title;
+ if(/CHOCOOLATE|Gap|匡威/i.test(title))return '美式休闲';
+ if(/森马|鸭鸭|坦博尔|海澜/.test(title))return '简约通勤';
+ if(/安踏|李宁|361|adidas|KELME|骆驼/i.test(title))return '运动休闲';
+ return '日常休闲';
 }

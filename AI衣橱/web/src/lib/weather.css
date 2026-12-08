@@ -1,0 +1,30 @@
+.weather-mini-wrap {
+  flex: none;
+  width: 94px;
+  text-align: center;
+}
+.weather-mini-wrap .weather-mini { width: 100%; }
+.weather-mini-wrap small { line-height: 1.25; }
+.weather-mini-link {
+  font-size: 11px;
+  color: #fff;
+  text-shadow: 0 1px 4px #102d5080;
+  text-decoration: underline;
+  padding: 5px 4px;
+}
+.home-top .home-weather-feedback {
+  margin: -18px 0 18px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.weather-location-panel {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin: 10px 0;
+}
+.weather-location-panel p { margin: 0; }
+.weather-refresh-notice { margin: 10px 0; }

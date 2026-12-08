@@ -5,7 +5,7 @@ from fastapi.responses import Response
 
 from app.models import ExperienceProductView, TryonTicket, TryonView
 from app.routers.wardrobe import Database, Owner
-from app.services import tryon
+from app.services import catalog_prices, tryon
 
 router = APIRouter(tags=['试穿体验'])
 ProductId = Annotated[str, Query(min_length=1, max_length=80)]
@@ -13,12 +13,12 @@ ProductId = Annotated[str, Query(min_length=1, max_length=80)]
 
 @router.get('/api/experience/products', response_model=list[ExperienceProductView])
 def products(path: Database, owner: Owner):
-    return tryon.products(path)
+    return catalog_prices.refresh([item.model_dump(mode="json") for item in tryon.products(path)])
 
 
 @router.get('/api/experience/products/{product_id}', response_model=ExperienceProductView)
 def product(product_id: str, path: Database, owner: Owner):
-    return ExperienceProductView(**tryon.product(path, product_id))
+    return ExperienceProductView(**catalog_prices.refresh([tryon.product(path, product_id)])[0])
 
 
 @router.get('/api/experience/products/{product_id}/photo')

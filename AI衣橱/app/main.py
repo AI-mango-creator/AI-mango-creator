@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import os
+import re
 import sqlite3
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
@@ -16,6 +17,7 @@ from starlette.exceptions import HTTPException
 from app.db import _quota_day, expire_quotas
 from app.llm.errors import LLMError, ServiceError, public_model_failure
 from app.models import ExtractionFailureResponse
+from app.routers.auth import router as auth_router
 from app.routers.community import router as community_router
 from app.routers.ootd import router as ootd_router
 from app.routers.outfits import router as outfits_router
@@ -64,6 +66,7 @@ async def lifespan(application):
 
 
 app = FastAPI(title="算法衣橱", lifespan=lifespan)
+app.include_router(auth_router)
 app.include_router(wardrobe_router)
 app.include_router(outfits_router)
 app.include_router(profile_router)
@@ -89,13 +92,62 @@ async def upload_clock(request: Request, call_next):
             ids = request.headers.getlist("X-Device-ID")
             if len(ids) != 1:
                 raise ValueError("设备ID必须唯一。")
-            request.state.owner_id = str(UUID(ids[0]))
+            header_owner = str(UUID(ids[0]))
         except (ValueError, TypeError, AttributeError):
             return private_response(JSONResponse(status_code=400, content={"detail": "设备标识无效，请重新打开应用后重试。"}))
-    if request.method == "POST" and request.url.path == "/api/wardrobe/items":
-        request.state.upload_started = perf_counter()
-    response = await call_next(request)
-    return private_response(response) if request.url.path.startswith("/api/") else response
+        from app.db import owner_access_check
+        from app.services import auth, auth_quota
+        try:
+            provider = request.app.dependency_overrides.get(database_path, database_path)
+            path = await asyncio.to_thread(provider)
+            bootstrap = request.url.path == '/api/auth/session'
+            reset = False
+            try:
+                identity = auth.resolve(request, path, header_owner, bootstrap=bootstrap)
+            except HTTPException as exc:
+                if not (exc.status_code == 401 and request.method == 'POST' and request.url.path == '/api/auth/logout' and request.headers.get('X-Auth-Reset') == '1'):
+                    raise
+                auth.origin(request)
+                reset = True
+                identity = auth.resolve(request, path, header_owner, bootstrap=True, ignore_session=True)
+            # Provider calls deliberately release the owner lock while waiting, so clear/delete remains usable.
+            provider_request = (request.method == 'POST' and request.url.path == '/api/tryons') or (
+                request.method == 'GET' and re.fullmatch(r'/api/(?:me/)?tryons/[^/]+', request.url.path) is not None)
+
+            async def invoke():
+                nonlocal identity
+                # Recheck after the lease: claiming a space or revoking a session may have completed while queued.
+                identity = auth.resolve(request, path, header_owner, bootstrap=bootstrap or reset, ignore_session=reset)
+                if reset:
+                    auth.origin(request)
+                else:
+                    auth.validate(request, path, identity, bootstrap=bootstrap)
+                request.state.auth = identity
+                request.state.owner_id = identity.owner
+                marker = auth_quota.anchor_context.set(identity.anchor if request.cookies.get(auth.ANCHOR_COOKIE) else None)
+                def recheck():
+                    current = auth.resolve(request, path, header_owner, bootstrap=bootstrap)
+                    auth.validate(request, path, current, bootstrap=bootstrap)
+                    if current.owner != identity.owner:
+                        raise HTTPException(409, '账号身份已变化，请重新打开页面。')
+                access_marker = owner_access_check.set(recheck)
+                try:
+                    if request.method == 'POST' and request.url.path == '/api/wardrobe/items':
+                        request.state.upload_started = perf_counter()
+                    response = await call_next(request)
+                finally:
+                    auth_quota.anchor_context.reset(marker)
+                    owner_access_check.reset(access_marker)
+                response.headers['X-Identity-Version'] = auth.version(path, identity)
+                response.headers['Vary'] = 'Cookie, X-Device-ID, X-Identity-Version'
+                return private_response(response)
+            if provider_request:
+                return await invoke()
+            async with auth.owner_lease(path, identity.owner):
+                return await invoke()
+        except HTTPException as exc:
+            return private_response(JSONResponse(status_code=exc.status_code, content={'detail': exc.detail}, headers=exc.headers))
+    return await call_next(request)
 
 
 @app.get("/health")

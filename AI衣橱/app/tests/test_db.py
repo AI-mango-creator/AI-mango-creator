@@ -79,7 +79,10 @@ def create_outfit(connection):
 
 
 def test_init_creates_four_tables_matching_models(database):
+    from app.auth_models import AuthAccount, AuthSession, DeviceQuota, SmsChallenge
     expected = {
+        'auth_accounts': AuthAccount, 'auth_sessions': AuthSession,
+        'auth_sms_challenges': SmsChallenge, 'auth_device_quotas': DeviceQuota,
         "personal_settings": PersonalSettings, "point_entries": PointEntry, "point_daily_claims": PointDailyClaim,
         "personal_favorites": PersonalFavorite, "personal_ootds": PersonalOotd,
         "personal_feedback": PersonalFeedback, "personal_write_receipts": PersonalWriteReceipt,

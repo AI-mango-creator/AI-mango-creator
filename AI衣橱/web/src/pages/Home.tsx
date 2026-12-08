@@ -6,10 +6,10 @@ import AppIcon, { weatherIcon } from '../components/AppIcon';
 import type { IconName } from '../components/AppIcon';
 import ExperiencePhoto from '../components/ExperiencePhoto';
 import ProductDetail from './ProductDetail';
-import {products,categoryNames,catalogPrice} from '../lib/tryonApi';
+import {products,categoryNames,productPrice,productStyle} from '../lib/tryonApi';
 import type {Product} from '../lib/tryonApi';
 import type { WeatherState } from '../lib/weatherApi';
-import { forecastIsFresh } from '../lib/weatherApi';
+import { currentWeather, forecastIsFresh } from '../lib/weatherApi';
 const homeCategories = {
   all: '全部',
   ...categoryNames,
@@ -26,7 +26,10 @@ const shortcuts: { title: string; icon: IconName; page: Page; upload?: boolean }
   { title: '我的衣橱', icon: 'wardrobe', page: 'wardrobe' }, { title: '我的档案', icon: 'person', page: 'profile' },
   { title: '天气穿搭', icon: 'sun', page: 'weather' }, { title: 'AI搭配', icon: 'spark', page: 'outfits' },
 ];
-export default function Home({ weather, onNavigate }: { weather: WeatherState; onNavigate: (p: Page, upload?: boolean) => void }) {
+export default function Home({ weather, onNavigate, onLocate, locating, locationError }: {
+  weather: WeatherState; onNavigate: (p: Page, upload?: boolean) => void;
+  onLocate?: () => void; locating?: boolean; locationError?: string;
+}) {
   const [items, setItems] = useState<Product[]>([]); const [state, setState] = useState<'loading' | 'ok' | 'error'>('loading');
   const [wardrobeCount,setWardrobeCount]=useState<number|null>(null);const [selected,setSelected]=useState<string|null>(()=>history.state?.experienceProduct??null);
   useEffect(()=>{const pop=(e:PopStateEvent)=>{setSelected(e.state?.experienceProduct??null);window.scrollTo(0,0);};window.addEventListener('popstate',pop);return()=>window.removeEventListener('popstate',pop);},[]);
@@ -38,7 +41,12 @@ export default function Home({ weather, onNavigate }: { weather: WeatherState; o
     void getProfile(c.signal).then(p => { if (!c.signal.aborted) setSummary([p.height_cm ? p.height_cm + 'cm' : '', p.weight_kg ? p.weight_kg + 'kg' : ''].filter(Boolean).join(' · ') || '完善我的资料'); }).catch(() => {});
     return () => c.abort();
   }, [revision]);
-  const day = weather.forecast && forecastIsFresh(weather.forecast) ? weather.forecast.days[0] : null;
+  useEffect(()=>{if(typeof window==='undefined')return;const c=new AbortController();let pending=false;async function update(){if(document.hidden||pending)return;pending=true;try{const next=await products(c.signal);if(!c.signal.aborted)setItems(next);}catch{if(!c.signal.aborted)setItems(old=>old.map(p=>p.offer?{...p,price_status:'unavailable'}:p));}finally{pending=false;}}const timer=setInterval(()=>void update(),60000);window.addEventListener('focus',update);return()=>{c.abort();clearInterval(timer);window.removeEventListener('focus',update);};},[]);
+  const day = weather.forecast?.days[0];
+  const current = weather.forecast && currentWeather(weather.forecast);
+  const previous = weather.forecast && (weather.status === 'error' || Boolean(locationError) || !forecastIsFresh(weather.forecast));
+  const canLocate = !weather.city && onLocate;
+  const range = day && `${Math.round(day.temp_min_c)}/${Math.round(day.temp_max_c)}°C`;
   const visible = group === 'all' ? items : items.filter(x => group === 'menswear' ? x.offer?.menswear : x.category === group);
   if(selected)return <ProductDetail key={selected} productId={selected} onBack={()=>{if(history.state?.experienceProduct)history.back();else setSelected(null);}}/>;
   return <main className="home-page">
@@ -46,8 +54,23 @@ export default function Home({ weather, onNavigate }: { weather: WeatherState; o
       <div className="home-intro"><span className="eyebrow">YOUR DAILY WARDROBE</span><span className="small-date">{new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'short' }).format(new Date())}</span></div>
       <div className="home-summary"><button className="avatar-link" onClick={() => onNavigate('profile')}><span className="avatar-circle"><AppIcon name="person" /></span><span className="avatar-label">我的档案</span></button>
         <button className="closet-summary" onClick={() => onNavigate('wardrobe')}><strong>我的衣橱<span>（{wardrobeCount??'—'}件）</span></strong><small>{summary}</small></button>
-        <button className="weather-mini" onClick={() => onNavigate('weather')}><AppIcon name={day ? weatherIcon(day.weather_code) : 'sun'} /><strong>{day ? `${Math.round(day.temp_min_c)}/${Math.round(day.temp_max_c)}°C` : weather.status === 'loading' ? '查询中' : '选择城市'}</strong><small>{day ? `${weather.city?.name} · ${day.weather_text}` : weather.status === 'error' ? '天气暂不可用' : '查看真实天气'}</small></button>
+        <div className="weather-mini-wrap">
+          <button className="weather-mini" onClick={canLocate || (() => onNavigate('weather'))} disabled={Boolean(canLocate && locating)}>
+            <AppIcon name={day ? weatherIcon(current?.weather_code ?? day.weather_code) : 'sun'} />
+            <strong>{current ? `${Math.round(current.temp_c)}°C` : range ?? (locating ? '定位中…' : weather.status === 'loading' ? '查询中…' : canLocate ? '定位天气' : weather.city?.name ?? '选择城市')}</strong>
+            {day ? <>
+              <small>{weather.city?.name} · {current?.weather_text ?? day.weather_text}</small>
+              <small>{previous ? '上次天气' : current ? range : '今日预报'}</small>
+            </> : weather.status === 'error' && <small>天气暂不可用，点此重试</small>}
+          </button>
+          {canLocate && <button className="weather-mini-link" onClick={() => onNavigate('weather')}>手选城市</button>}
+        </div>
       </div>
+      {locationError && <p className="error-text home-weather-feedback" role="status">{locationError}</p>}
+      {previous && weather.forecast && <p className="muted home-weather-feedback" role="status">
+        上次更新于 {new Date(weather.forecast.fetched_at).toLocaleString('zh-CN')}
+        <button className="text-link" onClick={() => onNavigate('weather')}>查看并重试</button>
+      </p>}
       <div className="shortcut-grid">{shortcuts.map(x => <button key={x.title} onClick={() => onNavigate(x.page, x.upload)}><AppIcon name={x.icon} /><span>{x.title}</span></button>)}</div>
     </section>
     <section className="home-body">
@@ -76,8 +99,8 @@ export default function Home({ weather, onNavigate }: { weather: WeatherState; o
           </button>
           <div className="experience-copy">
             <h2><button onClick={()=>openProduct(item.id)}>{item.title}</button></h2>
-            <span className="post-tag">{categoryNames[item.category]}</span><small>{item.source_label}</small>
-            {item.offer ? <><p>{catalogPrice(item.offer)}</p><small>{item.offer.verified_on} 核验</small></> : <p>体验素材</p>}
+            <span className="post-tag">{categoryNames[item.category]}</span><span className="post-tag product-style">{productStyle(item)}</span><small>{item.source_label}</small>
+            {item.offer ? <p className="catalog-price">{productPrice(item)}</p> : <p>体验素材</p>}
           </div>
         </article>)}</section>}
     </section>

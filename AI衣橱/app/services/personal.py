@@ -38,10 +38,12 @@ def check_in(path, owner, *, now=None):
         db.execute('DELETE FROM point_daily_claims WHERE day<?',(day,))
         key=quota_key(path,owner)
         exists=db.execute('SELECT 1 FROM point_daily_claims WHERE owner_hash=? AND day=?',(key,day)).fetchone()
-        if not exists:
+        from app.services.auth_quota import claim_points
+        eligible = not exists and claim_points(db, day)
+        if eligible:
             insert(db,'point_daily_claims',PointDailyClaim(owner_hash=key,day=day,expires_at=end.isoformat()))
             insert(db,'point_entries',PointEntry(id='E'+uuid4().hex,owner_id=owner,day=day,created_at=current.isoformat()))
-        return {'awarded':not bool(exists),'day':day,'balance':_balance(db,owner)}
+        return {'awarded':eligible,'day':day,'balance':_balance(db,owner)}
 
 
 def encode_cursor(scope, value):

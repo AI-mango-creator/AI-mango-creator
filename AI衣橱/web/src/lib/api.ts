@@ -1,3 +1,4 @@
+import {assertIdentity,identityVersion} from './deviceId';
 import { DeviceIdError, deviceHeaders, getDeviceId } from "./deviceId";
 import type { WardrobeGroup } from './wardrobeCategories';
 
@@ -39,6 +40,7 @@ type Fetcher = typeof fetch;
 class ApiError extends Error {}
 
 async function request(path: string, options: RequestInit, fetcher: Fetcher, uploading = false, format: "json" | "blob" = "json"): Promise<unknown> {
+  const expectedVersion=identityVersion();
   // 识别最多3次调用+一次限流等待；上传不能沿用GET的10s超时。
   const timeout = AbortSignal.timeout(uploading ? 75000 : 10000);
   try {
@@ -46,8 +48,10 @@ async function request(path: string, options: RequestInit, fetcher: Fetcher, upl
       ...options, headers: deviceHeaders(options.headers),
       signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
     });
+    assertIdentity(response,expectedVersion);
     const payload: unknown = response.status === 204 ? null :
       response.ok && format === "blob" ? await response.blob() : await response.json();
+    assertIdentity(response,expectedVersion);
     if (!response.ok) {
       const detail = payload && typeof payload === "object" && "detail" in payload ? payload.detail : null;
       throw new ApiError(typeof detail === "string" ? detail : "请求失败，请重新加载后重试。");

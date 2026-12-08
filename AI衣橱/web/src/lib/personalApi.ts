@@ -1,3 +1,4 @@
+import {assertIdentity,identityVersion} from './deviceId';
 import {deviceHeaders,getDeviceId} from './deviceId';
 import type {PublicPost} from './communityApi';
 import type {WardrobeItem} from './api';
@@ -18,11 +19,14 @@ const num=(x:unknown)=>typeof x==='number'&&Number.isInteger(x)&&x>=0;
 const str=(x:unknown):x is string=>typeof x==='string';
 function bad():never{throw new Error('个人数据格式有误，请重新加载。');}
 export async function personalRequest(path:string,init:RequestInit={},signal?:AbortSignal,fetcher:typeof fetch=fetch,blob=false,expected=getDeviceId()):Promise<unknown>{
+ const expectedVersion=identityVersion();
  if(getDeviceId()!==expected)throw new Error('设备身份已变化，请重新打开页面。');
  let r:Response;try{r=await fetcher('/api/me'+path,{...init,headers:deviceHeaders(init.headers),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(20000)]):AbortSignal.timeout(20000)});}catch(e){if(signal?.aborted)throw e;throw new Error('连接失败，请检查网络后重试；当前输入仍保留。');}
  if(getDeviceId()!==expected)throw new Error('设备身份已变化，请重新打开页面。');
+ assertIdentity(r,expectedVersion);
  let value:unknown;try{value=r.status===204?null:r.ok&&blob?await r.blob():await r.json();}catch{throw new Error('个人数据响应有误，请重试。');}
  if(getDeviceId()!==expected)throw new Error('设备身份已变化，请重新打开页面。');
+ assertIdentity(r,expectedVersion);
  if(!r.ok)throw new Error(obj(value)&&str(value.detail)&&/[\u4e00-\u9fff]/.test(value.detail)?value.detail:'操作未完成，请稍后重试。');return value;
 }
 export async function getOverview(signal?:AbortSignal,f:typeof fetch=fetch):Promise<Overview>{const x=await personalRequest('',{},signal,f);if(!obj(x)||!str(x.nickname)||typeof x.has_avatar!=='boolean'||!str(x.avatar_version)||!['balance','following','followers','interactions'].every(k=>num(x[k])))bad();return x as Overview;}

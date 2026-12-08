@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { forecastIsFresh, forecastTemperature, getWeather, searchCities } from './weatherApi';
+import { currentWeather, forecastIsFresh, forecastTemperature, getWeather, searchCities } from './weatherApi';
 import type { WeatherForecast } from './weatherApi';
 
 beforeEach(() => vi.stubGlobal('localStorage', { getItem: () => 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', setItem() {} }));
@@ -44,4 +44,30 @@ it('按城市时区判断过期，跨日与未来时间不预填旧天气', () =
 it('中止保留取消语义，不伪报网络失败', async () => {
   const controller = new AbortController(); controller.abort();
   await expect(searchCities('深圳', controller.signal, async () => { throw new DOMException('Aborted', 'AbortError'); })).rejects.toMatchObject({ name: 'AbortError' });
+});
+
+it('当前位置只通过 POST 请求体发送舍入坐标', async () => {
+  const location = { kind: 'location' as const, name: '当前位置', latitude: 22.548492, longitude: -114.12348 };
+  const fetcher = vi.fn<typeof fetch>(async () => Response.json(data));
+  expect(await getWeather(location, undefined, fetcher)).toEqual(data);
+  const [url, options] = fetcher.mock.calls[0];
+  expect(url).toBe('/api/weather');
+  expect(options?.method).toBe('POST');
+  expect(new Headers(options?.headers).get('Content-Type')).toBe('application/json');
+  expect(JSON.parse(String(options?.body))).toEqual({ latitude: 22.55, longitude: -114.12 });
+});
+
+it('当前温度缺失或无效时仍接收每日预报', async () => {
+  const current = { temp_c: 19, valid_at: now.toISOString(), weather_code: 0, weather_text: '晴' };
+  const city = { latitude: 0, longitude: 0 };
+  expect((await getWeather(city, undefined, async () => Response.json({ ...data, current }))).current).toEqual(current);
+  expect((await getWeather(city, undefined, async () => Response.json({ ...data, current: { ...current, temp_c: null } }))).current).toBeNull();
+});
+
+
+it('预报仍有效时也不把过期或未来的数据标成当前天气', () => {
+  const current = { temp_c: 19, valid_at: now.toISOString(), weather_code: 0, weather_text: '晴' };
+  expect(currentWeather({ ...data, current }, now)).toEqual(current);
+  expect(currentWeather({ ...data, current: { ...current, valid_at: '2026-11-18T02:59:00Z' } }, now)).toBeNull();
+  expect(currentWeather({ ...data, current: { ...current, valid_at: '2026-11-18T04:16:00Z' } }, now)).toBeNull();
 });

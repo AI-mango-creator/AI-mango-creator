@@ -38,3 +38,34 @@ def test_weather_bad_coordinates_never_call_provider(query, monkeypatch):
 def test_bad_city_query(q):
     with TestClient(app, headers={'X-Device-ID': OWNER}) as c:
         assert c.get('/api/weather/cities', params={'q': q}).status_code == 400
+
+
+def test_post_uses_only_approximate_location_for_provider(monkeypatch):
+    def handle(request):
+        assert request.url.host == 'api.open-meteo.com'
+        assert float(request.url.params['latitude']) == 22.55
+        assert float(request.url.params['longitude']) == -114.12
+        return httpx2.Response(200, json=payload())
+
+    original = httpx2.AsyncClient
+    monkeypatch.setattr(weather, '_http_client', lambda **kw: original(**kw, transport=httpx2.MockTransport(handle)))
+    with TestClient(app, headers={'X-Device-ID': OWNER}) as c:
+        response = c.post('/api/weather', json={'latitude': 22.548492, 'longitude': -114.12348})
+    assert response.status_code == 200
+    assert len(response.json()['days']) == 7
+    assert response.headers['cache-control'] == 'no-store'
+    assert 'latitude' not in response.json() and 'longitude' not in response.json()
+
+
+@pytest.mark.parametrize('location', [
+    {'latitude': 91, 'longitude': 0}, {'latitude': 0, 'longitude': -181},
+    {'latitude': 'nan', 'longitude': 0}, {'latitude': '22.12345', 'longitude': 0},
+    {'latitude': True, 'longitude': 0}, {'latitude': 0},
+    {'latitude': 0, 'longitude': 0, 'accuracy': 20},
+])
+def test_invalid_post_coordinates_never_call_provider(location, monkeypatch):
+    monkeypatch.setattr(weather, '_http_client', lambda **kw: pytest.fail('must not call network'))
+    with TestClient(app, headers={'X-Device-ID': OWNER}) as c:
+        response = c.post('/api/weather', json=location)
+    assert response.status_code == 400
+    assert response.json() == {'detail': '请求参数无效，请检查后重试。'}
